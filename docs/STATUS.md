@@ -1,5 +1,47 @@
 # Project Status — Snapshot vivo
 
+> **Auditoría post-evento 2026-08-23 — MIGRACIÓN APLICADA, CÓDIGO PENDIENTE DE
+> DEPLOY:** el incidente de Check-in quedó trazado a la mezcla entre estado
+> individual y saldos de promoción/grupo. La rama de auditoría unifica los seis
+> commits que estaban en producción fuera de `main` y prepara saldo por ledger,
+> cobro transaccional/idempotente, cortesía justificada, bloqueo de ambigüedad,
+> revocación de acceso acotada y hardening de `/api/dev/login`. Producción sigue
+> en commit `f51ed8b`; la migración se aplicó por Management API (estado `201`) y
+> se verificó por lectura; no se tocaron datos financieros existentes.
+> Antes del deploy son obligatorias la rotación de secretos expuestos y la
+> conciliación del historial remoto de migraciones. Evidencia y rollout:
+> `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
+
+> **Deploy 2026-08-20 — corrección de horario en pases QR:** el deployment
+> `dpl_DksjRKtbEgEXMeWBD81wMnU2JfRg` quedó `READY` en producción con el
+> commit `f51ed8b`. La vista pública `/check-in/[token]` ahora usa la zona
+> canónica `America/Phoenix` para mostrar el horario del evento: CANACO queda
+> en **4:00 p. m. a 8:00 p. m.**, no 5:00 p. m. La fuente del evento permaneció
+> sin cambios (`23:00 UTC` = `4:00 p. m.` local). Se verificaron en vivo la
+> página pública del evento (200), un pase QR existente con `04:00 p.m.` y sin
+> `05:00 p.m.`, y el PNG del QR (200). No hubo migraciones ni escrituras de
+> pagos, confirmaciones o tokens.
+
+> **Deploy 2026-08-20 — confirmaciones sin contacto:** el deployment
+> `dpl_9we6SKSQKtdNCub7KqRLPvysPwop` quedó `READY` en producción con el
+> commit `c114cca`. El alta manual de confirmados ahora requiere únicamente
+> el nombre; teléfono y correo son opcionales. Si no hay contacto, se crea la
+> confirmación directamente en el evento, no un lead vacío; el envío de QR por
+> email solo se ofrece cuando hay correo. Smoke HTTP productivo: `/`, el
+> evento protegido y la preimpresión respondieron correctamente después de
+> sus redirecciones normales. No hubo migraciones ni escrituras de datos.
+
+> **Deploy 2026-08-20 — acceso visible a preimpresión:** el deployment
+> `dpl_7GAAQhHvWvHuoeLSwUFQAKuZyeJD` quedó `READY` en producción con el
+> commit `7cb5b5f` y aliases `https://qlick.digital` /
+> `https://www.qlick.digital`. El enlace `Abrir preimpresión` ahora aparece
+> directamente en la cabecera de Check-in, incluso cuando el evento todavía
+> tiene cero check-ins; conserva la vista unificada de asistentes y
+> pre-asistentes, búsqueda por nombre, filtros de pago y selección por bloques.
+> Smoke HTTP productivo: `/`, la ruta protegida de preimpresión y `/filosofia`
+> respondieron correctamente después de sus redirecciones normales. No hubo
+> migraciones ni escrituras de datos en esta publicación.
+
 > **Deploy 2026-08-20 — preimpresión unida a asistentes:** PR #102 quedó
 > mergeada en `main` con commit `275d41f` y Vercel reportó el deployment
 > `6i6WmXTRFnaiDxhMnckiFXqeTdBF` como completado. La preimpresión ahora lee el

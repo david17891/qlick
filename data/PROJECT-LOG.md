@@ -1,3 +1,28 @@
+## 2026-08-20 — confirmaciones nuevas sin teléfono obligatorio
+
+- Se publicó `c114cca` mediante preview Vercel `READY` y promoción controlada;
+  producción quedó `READY` en `dpl_9we6SKSQKtdNCub7KqRLPvysPwop`.
+- El alta manual de confirmados acepta solo nombre para agilizar registros en
+  puerta. Email y teléfono siguen disponibles, pero son opcionales.
+- Cuando no hay contacto, no se crea un lead vacío ni se intenta enviar QR por
+  email; la confirmación queda vinculada al evento y disponible para check-in
+  manual y preimpresión. Smoke HTTP productivo correcto en `/`, evento y
+  preimpresión protegidos tras redirecciones normales. No hubo migraciones ni
+  escrituras de datos.
+
+## 2026-08-20 — acceso visible a preimpresión en Check-in
+
+- Se publicó el commit `7cb5b5f` en producción mediante promoción del preview
+  validado; deployment `dpl_7GAAQhHvWvHuoeLSwUFQAKuZyeJD` quedó `READY` con los
+  aliases productivos de Qlick.
+- El acceso a `/admin/eventos/[id]/certificados-preimpresion` quedó visible en
+  la cabecera de Check-in aunque todavía no existan asistentes registrados;
+  esto resuelve el caso CANACO con cero check-ins sin crear datos nuevos.
+- Verificación: type-check, lint y build local correctos; preview Vercel
+  `READY`; smoke HTTP productivo en `/`, la ruta protegida de preimpresión y
+  `/filosofia` correcto después de redirecciones normales. No se tocaron
+  confirmaciones, pagos, asistentes, QR ni migraciones.
+
 ## 2026-08-16 — cierre con promoción y aviso de asesor
 
 - El modo `closing` conserva respuestas factuales del evento, pero cada respuesta informativa dirige directamente a `/promo` y ofrece `Hablar con asesor` sin pedir permiso para enviar el enlace ni usar lenguaje de confirmación anticipada.
@@ -1313,3 +1338,35 @@ eservation_enabled se interpretaba como alse (silent clean). Fix: error 400 cla
 - El abridor histórico de saludos ahora respeta `bot_global_mode=closing` y muestra desde el primer `Hola` tarjeta (`/promo`), transferencia/OXXO, los datos de depósito configurados en servidor y botones de pago/asesor.
 - Se verificó en WhatsApp Web producción el saludo, el botón `Transferencia/OXXO`, `LISTO` y `Ya pagué por OXXO`; sin comprobante adjunto el bot pide la foto y no confirma ni habilita QR.
 - PR #89 quedó integrado en `main` (`0bf567e1211d95d2801f50461f1858fb70bc3500`), deployment `dpl_5vrEhZLYSnMBMThaqYrAqA7YVcrU` `READY`. No se borraron datos ni se modificaron cambios locales ajenos.
+
+# 2026-08-20 — Corrección de horario en pases QR
+
+- Se corrigió `src/app/check-in/[token]/CheckInClient.tsx`: el pase usaba `America/Mexico_City` y mostraba 5:00 p. m.; ahora usa la zona canónica `America/Phoenix`, por lo que el evento CANACO muestra 4:00 p. m. a 8:00 p. m.
+- Commit `f51ed8b`; deployment productivo `dpl_DksjRKtbEgEXMeWBD81wMnU2JfRg` quedó `READY` con aliases públicos activos.
+- Verificación: type-check, lint y build pasan; evento público 200; pase QR de Lizzy renderiza `04:00 p.m.` y no `05:00 p.m.`; PNG del QR 200. No hubo cambios en DB, pagos, confirmaciones o tokens.
+## 2026-08-23 — auditoría post-evento y hardening de Check-in (pre-deploy)
+
+- Se auditó GitHub, deployment, Supabase, seguridad y el evento CANACO sin
+  mutar pagos, confirmaciones, asistentes ni QR de producción.
+- Causa raíz: Check-in usaba estado/precio individual para deudas cuyo ledger
+  pertenecía a promoción o grupo. Se preparó resumen por alcance, cobro
+  atómico e idempotente, cortesía justificada y bloqueo de ambigüedades.
+- Se corrigió la revocación masiva accidental de `event_access` y se restringió
+  `/api/dev/login` productivo a admin/allowlist con comparación segura.
+- Se identificaron secretos versionados y se cerró el PR #104 cuando GitHub
+  volvió a mostrarlos en el diff. La sanitización quedó secuenciada detrás del
+  PR #105; rotación externa e historia Git siguen siendo gate de despliegue.
+- Se unificaron en la rama los seis commits que estaban en producción pero no
+  en `main`. Producción verificada permanece en `f51ed8b`; la nueva migración y
+  el código todavía no están desplegados.
+- Auditoría completa: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`; decisión
+  D-026; pendientes actualizados en `docs/OPEN_ITEMS.md`.
+# 2026-08-24 — migración de integridad Check-in aplicada
+
+- Se aplicó `20260824035248_post_event_payment_integrity.sql` en Supabase
+  Production vía Management API (`201`). La lectura posterior confirmó las
+  tablas de grupos, la RPC de cobro y el constraint de no sobrepago.
+- No se reasignaron pagos ni se modificaron confirmaciones, asistentes, QR u
+  órdenes existentes. El código queda pendiente de merge/deploy.
+- La sanitización de cinco archivos requiere purga de historial explícitamente
+  autorizada; no se volvió a publicar para evitar reexponer sus líneas antiguas.

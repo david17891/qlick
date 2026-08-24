@@ -13,6 +13,7 @@
  * implementado inline con un Client Component import.
  */
 
+import Link from "next/link";
 import { Card, Badge } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
 import { getEventQrTokens } from "@/lib/qr/event-tokens";
@@ -27,6 +28,7 @@ import { StaffLinksPanel } from "./StaffLinksPanel";
 import { StaffQrTokenList } from "./StaffQrTokenList";
 import { listStaffLinksAction } from "../_staff-link-actions";
 import { appBaseUrl } from "@/lib/utils";
+import { getEventPaymentSummaries } from "@/lib/payments/event-payment-summary";
 
 interface Props {
   eventId: string;
@@ -89,6 +91,15 @@ export async function CheckInTab({
       fetchRecentCheckIns(eventId, 20),
       listStaffLinksAction(eventId),
     ]);
+
+  const paymentSummaries =
+    confirmations.length > 0 && checkSupabaseConfig().configured
+      ? await getEventPaymentSummaries(
+          createSupabaseAdminClient(),
+          eventId,
+          confirmations.map((confirmation) => confirmation.id),
+        )
+      : new Map();
 
   const totalQr = tokensResult.tokens.length;
   const qrPhones = new Set(
@@ -221,6 +232,22 @@ export async function CheckInTab({
         </p>
       </div>
 
+      <div className="p-5 border-b border-brand-50 bg-violet-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-violet-950">📜 Certificados y preimpresión</h3>
+          <p className="mt-1 text-xs text-violet-900/75">
+            Arma lotes con asistentes y pre-asistentes, busca por nombre, filtra por pago
+            y prepara los PDFs por bloques. El acceso está disponible aunque todavía no haya check-ins.
+          </p>
+        </div>
+        <Link
+          href={`/admin/eventos/${eventId}/certificados-preimpresion`}
+          className="inline-flex shrink-0 items-center justify-center rounded-md bg-violet-700 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-violet-800"
+        >
+          Abrir preimpresión
+        </Link>
+      </div>
+
       {/* FIX 2026-07-06: warning banner si hay attendees sin nombre real.
           Esto NO debería pasar post-fix (check-in route.ts copia nombre
           del QR o de leads), pero si pasa (legacy data, walk-ins sin
@@ -272,6 +299,7 @@ export async function CheckInTab({
           paymentStatus: c.paymentStatus ?? null,
           registrationStatus: c.registrationStatus ?? null,
           hasQr: Boolean(c.phoneNormalized && qrPhones.has(c.phoneNormalized)),
+          paymentSummary: paymentSummaries.get(c.id) ?? null,
         }))}
       />
 
