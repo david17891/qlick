@@ -39,6 +39,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkSupabaseConfig } from "@/lib/supabase/health";
 import { logAdminAction } from "@/lib/crm/audit-server";
 import { resolveConfirmationIdForCheckIn } from "@/lib/events/check-in-match";
+import { isPaymentCompleteForEntry } from "@/lib/events/event-registration-state";
 import { debugLog, errorLog } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
@@ -255,8 +256,13 @@ export async function POST(
       .eq("event_id" as never, found.row.event_id)
       .maybeSingle();
     const orderRow = order as { id: string; status: string } | null;
-    if (!orderRow || !["partial", "paid"].includes(orderRow.status)) {
-      return NextResponse.json({ ok: false, error: "Pago pendiente. Este pase compartido se habilita al verificar el apartado o pago." }, { status: 403 });
+    if (!orderRow || orderRow.status !== "paid") {
+      return NextResponse.json({
+        ok: false,
+        error: "Pago pendiente. El saldo de la promoción debe estar liquidado antes de entrar.",
+        payment_status: orderRow?.status ?? "pending",
+        requires_action: "collect_payment_door",
+      }, { status: 403 });
     }
     const rpc = supabase.rpc as unknown as (fn: string, args: Record<string, string>) => Promise<{ data: unknown; error: { message: string } | null }>;
     const { data: claimed, error: claimError } = await rpc("claim_event_promo_qr_checkin", { p_token: token });
@@ -355,7 +361,7 @@ export async function POST(
         );
       }
       const registrationStatus = (confRow as { registration_status?: string | null }).registration_status;
-      if (ps === "pending" || ps === "pending_verification" || registrationStatus === "payment_pending") {
+      if (!isPaymentCompleteForEntry(ps) || registrationStatus === "payment_pending") {
         // 403 con la info de pago. El scanner del staff puede
         // usar POST /api/staff/check-in/mark-paid para registrar
         // el pago en puerta y hacer check-in en un solo paso.
@@ -365,7 +371,9 @@ export async function POST(
             error:
               ps === "pending_verification"
                 ? "Pago en verificación. No se puede entrar hasta confirmarlo."
-                : "Pago pendiente. Cobrar en caja antes de entrar y luego marcar como pagado en puerta.",
+                : ps === "partial"
+                  ? "Pago parcial. Cobra el saldo pendiente antes de entrar."
+                  : "Pago pendiente. Cobra en caja antes de entrar y marca el pago.",
             payment_status: ps,
             requires_action:
               ps === "pending_verification"

@@ -26,6 +26,19 @@ export function isVerifiedEventPayment(paymentStatus: unknown): boolean {
     || paymentStatus === "paid_manual";
 }
 
+/**
+ * Payment states that may grant physical event entry.
+ *
+ * `partial` means the registration/order is known, but money is still owed.
+ * It must never be used as an access grant unless a future event policy
+ * explicitly opts into deposits-as-entry.
+ */
+export function isPaymentCompleteForEntry(paymentStatus: unknown): boolean {
+  return paymentStatus === "not_required"
+    || paymentStatus === "paid"
+    || paymentStatus === "paid_manual";
+}
+
 export function isEventRegistrationConfirmed(row: EventConfirmationStateRow): boolean {
   if (row.registration_status === "confirmed") return true;
   if (row.registration_status === "payment_pending") return false;

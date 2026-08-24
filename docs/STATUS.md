@@ -1,5 +1,15 @@
 # Project Status — Snapshot vivo
 
+> **Seguimiento de hardening de Check-in 2026-08-24 — EN VALIDACIÓN:** se
+> preparó la corrección posterior a la auditoría para que `partial` nunca
+> otorgue entrada, el cobro en puerta use el saldo real de promoción/grupo,
+> los pagos sean idempotentes por alcance financiero, los walk-ins de eventos
+> pagados requieran confirmación y pago, y cualquier error de lectura compartida
+> cierre el flujo en vez de usar el precio individual como respaldo. La
+> migración aditiva `20260824060000_checkin_payment_scope_hardening.sql` aún
+> debe aplicarse antes de desplegar este código; no se han tocado pagos ni
+> asistentes de producción.
+
 > **Auditoría post-evento 2026-08-23 — CORRECCIÓN DESPLEGADA:** el incidente de
 > Check-in quedó trazado a la mezcla entre estado
 > individual y saldos de promoción/grupo. La rama de auditoría unifica los seis

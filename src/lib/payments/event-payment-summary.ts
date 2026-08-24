@@ -25,6 +25,8 @@ export interface EventPaymentSummary {
   scopeId: string | null;
   scopeLabel: string | null;
   memberCount: number;
+  /** Agreed share for this confirmation when a group allocation exists. */
+  memberShareMxn: number | null;
 }
 
 interface ConfirmationRow {
@@ -43,6 +45,7 @@ interface PaymentRow {
 interface GroupMemberRow {
   payment_group_id: string;
   confirmation_id: string;
+  agreed_amount_mxn: number | string | null;
 }
 
 interface GroupRow {
@@ -86,6 +89,7 @@ export function calculatePaymentSummary(input: {
   scopeId?: string | null;
   scopeLabel?: string | null;
   memberCount?: number;
+  memberShareMxn?: number | null;
   forcedStatus?: PaymentSummaryStatus;
 }): EventPaymentSummary {
   const totalDueMxn = money(input.totalDueMxn);
@@ -100,6 +104,7 @@ export function calculatePaymentSummary(input: {
     scopeId: input.scopeId ?? null,
     scopeLabel: input.scopeLabel ?? null,
     memberCount: input.memberCount ?? 1,
+    memberShareMxn: input.memberShareMxn ?? null,
   };
 }
 
@@ -137,7 +142,7 @@ export async function getEventPaymentSummaries(
         .in('id', uniqueIds),
       supabase
         .from('event_payment_group_members' as never)
-        .select('payment_group_id, confirmation_id')
+        .select('payment_group_id, confirmation_id, agreed_amount_mxn')
         .in('confirmation_id' as never, uniqueIds as never),
       supabase
         .from('event_promo_order_participants' as never)
@@ -145,18 +150,19 @@ export async function getEventPaymentSummaries(
         .in('confirmation_id' as never, uniqueIds as never),
     ]);
 
-  if (eventResult.error || confirmationResult.error) {
+  if (
+    eventResult.error ||
+    confirmationResult.error ||
+    groupMemberResult.error ||
+    promoParticipantResult.error
+  ) {
     throw new Error('No se pudo construir el resumen financiero del evento.');
   }
 
   const confirmations = rowsFor(confirmationResult.data) as unknown as ConfirmationRow[];
   const confirmationById = new Map(confirmations.map((row) => [row.id, row]));
-  const groupMembers = groupMemberResult.error
-    ? []
-    : (rowsFor(groupMemberResult.data) as unknown as GroupMemberRow[]);
-  const promoParticipants = promoParticipantResult.error
-    ? []
-    : (rowsFor(promoParticipantResult.data) as unknown as PromoParticipantRow[]);
+  const groupMembers = rowsFor(groupMemberResult.data) as unknown as GroupMemberRow[];
+  const promoParticipants = rowsFor(promoParticipantResult.data) as unknown as PromoParticipantRow[];
   const groupIds = Array.from(new Set(groupMembers.map((row) => row.payment_group_id)));
   const promoOrderIds = Array.from(new Set(promoParticipants.map((row) => row.promo_order_id)));
 
@@ -199,6 +205,16 @@ export async function getEventPaymentSummaries(
             .in('promo_order_id' as never, promoOrderIds as never)
         : Promise.resolve({ data: [], error: null }),
     ]);
+
+  if (
+    groupsResult.error ||
+    promoOrdersResult.error ||
+    directPaymentsResult.error ||
+    groupPaymentsResult.error ||
+    promoPaymentsResult.error
+  ) {
+    throw new Error('No se pudo leer el ledger financiero del evento.');
+  }
 
   const groups = new Map(
     (rowsFor(groupsResult.data) as unknown as GroupRow[])
@@ -295,6 +311,11 @@ export async function getEventPaymentSummaries(
 
     const group = groupScopes[0];
     if (group) {
+      const member = groupMembers.find(
+        (row) =>
+          row.payment_group_id === group.id &&
+          row.confirmation_id === confirmationId,
+      );
       result.set(
         confirmationId,
         calculatePaymentSummary({
@@ -307,6 +328,7 @@ export async function getEventPaymentSummaries(
           scopeId: group.id,
           scopeLabel: group.label,
           memberCount: groupMemberCounts.get(group.id) ?? 1,
+          memberShareMxn: member ? money(member.agreed_amount_mxn) : null,
         }),
       );
       continue;

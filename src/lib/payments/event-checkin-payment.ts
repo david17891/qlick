@@ -28,6 +28,7 @@ export async function registerEventCheckInPayment(input: {
   eventId: string;
   confirmationId: string;
   amountMxn: number;
+  method?: 'cash' | 'card_manual' | 'transfer' | 'other';
   actorEmail: string;
   idempotencyKey: string;
   notes?: string | null;
@@ -40,6 +41,7 @@ export async function registerEventCheckInPayment(input: {
       p_amount_mxn: input.amountMxn,
       p_actor_email: input.actorEmail,
       p_idempotency_key: input.idempotencyKey,
+      p_method: input.method ?? 'cash',
       p_notes: input.notes ?? null,
     } as never,
   );

@@ -56,6 +56,7 @@ interface EventJoinRow {
   title: string;
   starts_at: string;
   slug: string;
+  price_mxn?: number | string | null;
 }
 
 /**
@@ -144,7 +145,7 @@ export async function POST(req: Request) {
   const supabase = createSupabaseAdminClient();
   const { data: evt, error: evtErr } = await supabase
     .from("events")
-    .select("id, title, starts_at, slug")
+    .select("id, title, starts_at, slug, price_mxn")
     .eq("id", staffLink.eventId)
     .maybeSingle();
   if (evtErr || !evt) {
@@ -154,6 +155,18 @@ export async function POST(req: Request) {
     );
   }
   const event = evt as EventJoinRow;
+
+  if (Number(event.price_mxn ?? 0) > 0) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Este evento es de pago. Registra primero una confirmación y cobra el saldo desde Check-in rápido; el walk-in público no puede omitir el ledger.",
+        requires_action: "create_confirmation_and_collect_payment",
+      },
+      { status: 402 },
+    );
+  }
 
   // 3. Actor del audit (mismo patron que /api/staff/check-in).
   const staffActorEmail =

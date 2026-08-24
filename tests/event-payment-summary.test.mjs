@@ -153,3 +153,32 @@ test('un registro en promoción y grupo se bloquea como ambiguo', async () => {
   assert.equal(summary?.scope, 'ambiguous');
   assert.equal(summary?.status, 'ambiguous');
 });
+
+test('un grupo expone la aportación acordada sin confundirla con el saldo compartido', async () => {
+  const supabase = createSupabaseMock({
+    events: [{ price_mxn: 1000 }],
+    event_confirmations: [{ id: 'confirmation-8', payment_status: 'partial' }],
+    event_payment_group_members: [
+      { payment_group_id: 'group-8', confirmation_id: 'confirmation-8', agreed_amount_mxn: 750 },
+    ],
+    event_promo_order_participants: [],
+    event_payment_groups: [
+      { id: 'group-8', label: 'Grupo 8', total_amount_mxn: 2250, status: 'partial' },
+    ],
+    event_promo_orders: [],
+    event_payments: [
+      { confirmation_id: 'confirmation-8', amount_mxn: 1500, status: 'paid_manual', payment_group_id: 'group-8', promo_order_id: null },
+    ],
+  });
+
+  const summaries = await getEventPaymentSummaries(
+    supabase,
+    'event-8',
+    ['confirmation-8'],
+  );
+  const summary = summaries.get('confirmation-8');
+
+  assert.equal(summary?.totalDueMxn, 2250);
+  assert.equal(summary?.balanceDueMxn, 750);
+  assert.equal(summary?.memberShareMxn, 750);
+});

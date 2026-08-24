@@ -39,6 +39,7 @@ import {
   type EventStaffLink,
 } from "@/lib/staff/links";
 import { resolveConfirmationIdForCheckIn } from "@/lib/events/check-in-match";
+import { isPaymentCompleteForEntry } from "@/lib/events/event-registration-state";
 import { debugLog, errorLog } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,7 @@ interface EventJoinRow {
   title: string;
   starts_at: string;
   slug: string;
+  price_mxn?: number | string | null;
 }
 
 async function fetchQrToken(
@@ -93,7 +95,7 @@ async function fetchQrToken(
   // Segundo query: el evento del token (separado, no embebido).
   const { data: evtData, error: evtErr } = await supabase
     .from("events")
-    .select("id, title, starts_at, slug")
+    .select("id, title, starts_at, slug, price_mxn")
     .eq("id", row.event_id)
     .maybeSingle();
   if (evtErr || !evtData) return null;
@@ -242,6 +244,16 @@ export async function POST(req: Request) {
     found.row.event_id,
     found.row.attendee_phone_normalized,
   ).catch(() => null);
+  if (!resolvedConfId && Number(found.event.price_mxn ?? 0) > 0) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Este evento requiere una confirmación con pago liquidado antes del check-in.",
+        requires_action: "create_confirmation_and_collect_payment",
+      },
+      { status: 403 },
+    );
+  }
   if (resolvedConfId) {
     const { data: confRow, error: confErr } = await supabase
       .from("event_confirmations")
@@ -268,7 +280,7 @@ export async function POST(req: Request) {
       }
       const registrationStatus = (confRow as { registration_status?: string | null })
         .registration_status;
-      if (ps === "pending_verification" || registrationStatus === "payment_pending") {
+      if (!isPaymentCompleteForEntry(ps) || registrationStatus === "payment_pending") {
         // 403 con la info de pago. El scanner del staff puede
         // usar POST /api/staff/check-in/mark-paid para registrar
         // el pago en puerta y hacer check-in en un solo paso.
@@ -278,7 +290,9 @@ export async function POST(req: Request) {
             error:
               ps === "pending_verification"
                 ? "Pago en verificación. No se puede entrar hasta confirmarlo."
-                : "Pago pendiente. Cobrar en caja antes de entrar y luego marcar como pagado en puerta.",
+                : ps === "partial"
+                  ? "Pago parcial. Cobra el saldo pendiente antes de entrar."
+                  : "Pago pendiente. Cobra en caja antes de entrar y luego marca el pago.",
             payment_status: ps,
             requires_action:
               ps === "pending_verification"

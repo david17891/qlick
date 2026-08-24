@@ -86,6 +86,14 @@ function formatRelativeTime(iso: string, nowMs: number = Date.now()): string {
   return `hace ${d}d`;
 }
 
+function formatMxn(value: number | undefined): string {
+  return new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    maximumFractionDigits: 2,
+  }).format(value ?? 0);
+}
+
 function loadStaffIdentity(): StaffIdentity {
   if (typeof window === "undefined") return {};
   try {
@@ -517,12 +525,22 @@ export default function StaffScanPage() {
                 attendeeName={lastFeedback.payment_pending.attendee_name}
                 eventTitle={lastFeedback.payment_pending.event_title}
                 staffEmail={identity.email}
-                onSuccess={() => {
+                onSuccess={(result) => {
+                  const pending = lastFeedback.payment_pending;
+                  if (result.payment_status === "partial") {
+                    setLastFeedback({
+                      type: "warning",
+                      msg: `⚠ Abono registrado; queda saldo de ${formatMxn(result.balance_due_mxn)}. No se completó el check-in${
+                        pending?.attendee_name ? ` — ${pending.attendee_name}` : ""
+                      }`,
+                    });
+                    return;
+                  }
                   setLastFeedback({
                     type: "ok",
                     msg: `✓ Pago en puerta registrado y check-in OK${
-                      lastFeedback.payment_pending?.attendee_name
-                        ? ` — ${lastFeedback.payment_pending.attendee_name}`
+                      pending?.attendee_name
+                        ? ` — ${pending.attendee_name}`
                         : ""
                     }`,
                   });
@@ -530,9 +548,8 @@ export default function StaffScanPage() {
                     [
                       {
                         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                        name: lastFeedback.payment_pending?.attendee_name ?? "(pago en puerta)",
-                        eventTitle:
-                          lastFeedback.payment_pending?.event_title ?? "",
+                        name: pending?.attendee_name ?? "(pago en puerta)",
+                        eventTitle: pending?.event_title ?? "",
                         at: new Date().toISOString(),
                         ok: true,
                       },
@@ -940,7 +957,10 @@ function MarkPaidAction({
    * viene, queda registrado en admin_audit_log como `actor_email`.
    */
   staffEmail?: string;
-  onSuccess: () => void;
+  onSuccess: (result: {
+    payment_status?: string;
+    balance_due_mxn?: number;
+  }) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [method, setMethod] = useState<"cash" | "card_manual" | "transfer" | "other">(
@@ -970,9 +990,11 @@ function MarkPaidAction({
       const data = (await res.json()) as {
         ok: boolean;
         error?: string;
+        payment_status?: string;
+        balance_due_mxn?: number;
       };
       if (data.ok) {
-        onSuccess();
+        onSuccess(data);
       } else {
         setError(data.error ?? "Error al registrar el pago.");
       }

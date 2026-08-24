@@ -48,6 +48,17 @@ test("payment_pending keeps commercial follow-up open", async () => {
   );
 });
 
+test("partial payment never grants physical event entry", async () => {
+  const { isPaymentCompleteForEntry } = await import(
+    "../src/lib/events/event-registration-state.ts"
+  );
+  assert.equal(isPaymentCompleteForEntry("partial"), false);
+  assert.equal(isPaymentCompleteForEntry("pending"), false);
+  assert.equal(isPaymentCompleteForEntry("paid"), true);
+  assert.equal(isPaymentCompleteForEntry("paid_manual"), true);
+  assert.equal(isPaymentCompleteForEntry("not_required"), true);
+});
+
 test("payment follow-up copy never promises confirmation before payment", async () => {
   const { buildPaymentFollowupBody, PAYMENT_NUDGE_4H, PAYMENT_LAST_DAY } =
     await import("../src/lib/cron/event-payment-followups.ts");
