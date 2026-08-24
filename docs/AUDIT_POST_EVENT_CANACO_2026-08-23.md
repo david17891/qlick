@@ -1,6 +1,6 @@
 # Auditoría post-evento CANACO — 2026-08-23
 
-## Addendum de hardening — 2026-08-24 (migración aplicada; código pendiente de despliegue)
+## Addendum de hardening — 2026-08-24 (desplegado)
 
 La revisión posterior encontró cuatro huecos que no cubría el despliegue
 anterior: `partial` todavía podía pasar por algunas rutas de entrada, el
@@ -10,11 +10,12 @@ promoción/grupo podían degradar silenciosamente al cálculo individual.
 
 La rama `codex/checkin-integrity-followup` los corrige con una migración
 aditiva y una RPC de siete argumentos que conserva la función anterior durante
-la transición. La migración se aplicó por Management API con estado `201` y se
-verificaron los dos índices de idempotencia y las firmas RPC; el código queda
-pendiente de integración y despliegue. La migración no modificó pagos
-existentes y no debe confundirse con una purga de historial o rotación de
-secretos.
+la transición. La migración se aplicó por Management API con estado `201`, se
+verificaron los dos índices de idempotencia y ambas firmas RPC, y PR #111 quedó
+integrado en `main` como `c3dab986`. El deployment productivo `6057198375`
+reportó `success`; el smoke HTTP de `/` respondió 200 y las rutas de escritura
+protegidas respondieron 405 ante GET. La migración no modificó pagos existentes
+y no debe confundirse con una purga de historial o rotación de secretos.
 
 ## Resumen ejecutivo
 
