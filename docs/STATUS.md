@@ -1,14 +1,15 @@
 # Project Status — Snapshot vivo
 
-> **Seguimiento de hardening de Check-in 2026-08-24 — EN VALIDACIÓN:** se
+> **Seguimiento de hardening de Check-in 2026-08-24 — MIGRACIÓN APLICADA / CÓDIGO PENDIENTE DE DEPLOY:** se
 > preparó la corrección posterior a la auditoría para que `partial` nunca
 > otorgue entrada, el cobro en puerta use el saldo real de promoción/grupo,
 > los pagos sean idempotentes por alcance financiero, los walk-ins de eventos
 > pagados requieran confirmación y pago, y cualquier error de lectura compartida
 > cierre el flujo en vez de usar el precio individual como respaldo. La
-> migración aditiva `20260824060000_checkin_payment_scope_hardening.sql` aún
-> debe aplicarse antes de desplegar este código; no se han tocado pagos ni
-> asistentes de producción.
+> migración aditiva `20260824060000_checkin_payment_scope_hardening.sql` se
+> aplicó por Management API con estado `201`; se verificaron las dos claves de
+> idempotencia y las dos firmas RPC, sin tocar pagos ni asistentes. El código
+> queda pendiente de integrar y desplegar.
 
 > **Auditoría post-evento 2026-08-23 — CORRECCIÓN DESPLEGADA:** el incidente de
 > Check-in quedó trazado a la mezcla entre estado
