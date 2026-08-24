@@ -1,5 +1,11 @@
 # Project Status — Snapshot vivo
 
+> **Plan maestro de auditoría integral 2026-08-24:** el estado, puntaje
+> provisional (71/100), corrección sobre los cinco archivos históricos con
+> material sensible y el runbook para retomar mañana están consolidados en
+> [`docs/AUDIT_MASTER_PLAN_2026-08-24.md`](AUDIT_MASTER_PLAN_2026-08-24.md).
+> Estado de corte: **operacionalmente reparado; auditoría global abierta**.
+
 > **Seguimiento de hardening de Check-in 2026-08-24 — DESPLEGADO:** se
 > preparó la corrección posterior a la auditoría para que `partial` nunca
 > otorgue entrada, el cobro en puerta use el saldo real de promoción/grupo,
