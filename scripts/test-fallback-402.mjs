@@ -104,7 +104,7 @@ async function main() {
   await runCase("A", "", "mock");
 
   // Caso B: API key inválida → provider pasa a deepseek, DeepSeek devuelve 401
-  await runCase("B", "sk-fake-invalid-key-for-test", "inválida");
+  await runCase("B", "[REDACTED_ROTATE_KEY]", "inválida");
 
   // Caso C: API key real → smoke que el path normal sigue funcionando
   // (cuesta fracciones de centavo con flash)

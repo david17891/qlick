@@ -161,7 +161,7 @@ let fetchMock;
 
 beforeEach(() => {
   env = withEnv({
-    DEEPSEEK_API_KEY: "sk-test-fake-key-for-tests",
+    DEEPSEEK_API_KEY: "[REDACTED_ROTATE_KEY]",
     DEEPSEEK_MODEL_FLASH: "deepseek-chat",
     DEEPSEEK_MODEL_PRO: "deepseek-reasoner",
     DEEPSEEK_ESCALATE_THRESHOLD: "0.7"

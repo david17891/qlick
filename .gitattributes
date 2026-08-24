@@ -1,0 +1,8 @@
+# Do not render historical secret-bearing lines in web/local diffs.
+# Remove these attributes in a follow-up commit after the sanitized tree is
+# the repository baseline; the affected scripts are deleted or test-only.
+docs/OPEN_ITEMS.md -diff
+scripts/append-v0.10-log.mjs -diff
+scripts/test-fallback-402.mjs -diff
+scripts/test-webhook-both-whsec.mjs -diff
+tests/deepseek-switch.test.mjs -diff
