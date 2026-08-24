@@ -28,6 +28,7 @@ import { StaffLinksPanel } from "./StaffLinksPanel";
 import { StaffQrTokenList } from "./StaffQrTokenList";
 import { listStaffLinksAction } from "../_staff-link-actions";
 import { appBaseUrl } from "@/lib/utils";
+import { getEventPaymentSummaries } from "@/lib/payments/event-payment-summary";
 
 interface Props {
   eventId: string;
@@ -90,6 +91,15 @@ export async function CheckInTab({
       fetchRecentCheckIns(eventId, 20),
       listStaffLinksAction(eventId),
     ]);
+
+  const paymentSummaries =
+    confirmations.length > 0 && checkSupabaseConfig().configured
+      ? await getEventPaymentSummaries(
+          createSupabaseAdminClient(),
+          eventId,
+          confirmations.map((confirmation) => confirmation.id),
+        )
+      : new Map();
 
   const totalQr = tokensResult.tokens.length;
   const qrPhones = new Set(
@@ -289,6 +299,7 @@ export async function CheckInTab({
           paymentStatus: c.paymentStatus ?? null,
           registrationStatus: c.registrationStatus ?? null,
           hasQr: Boolean(c.phoneNormalized && qrPhones.has(c.phoneNormalized)),
+          paymentSummary: paymentSummaries.get(c.id) ?? null,
         }))}
       />
 

@@ -30,7 +30,9 @@ import { generateEventQrTokens, getEventQrTokens } from "@/lib/qr/event-tokens";
 import { logAdminAction } from "@/lib/crm/audit-server";
 import { promoteSurveyToLead } from "@/lib/events/promotion";
 import { createConfirmation } from "@/lib/events/confirmations-server";
-import { registerManualPayment } from "@/lib/payments/manual-payment";
+import { setEventConfirmationPaymentState } from "@/lib/events/event-registration-state";
+import { registerEventCheckInPayment } from "@/lib/payments/event-checkin-payment";
+import { getEventPaymentSummary } from "@/lib/payments/event-payment-summary";
 import { getSignatoriesForEvent } from "@/lib/certificates/signatories";
 import type { Json } from "@/types/supabase";
 
@@ -542,7 +544,29 @@ export async function quickManualCheckInAction(
   const eventId = formData.get("eventId");
   const nameInput = formData.get("name");
   const confirmationIdInput = formData.get("confirmationId");
-  const paid = formData.get("paid") === "on" || formData.get("paid") === "true";
+  const paymentModeInput = formData.get("paymentMode");
+  const legacyPaid = formData.get("paid") === "on" || formData.get("paid") === "true";
+  const paymentMode =
+    paymentModeInput === "cash" ||
+    paymentModeInput === "waive" ||
+    paymentModeInput === "existing"
+      ? paymentModeInput
+      : legacyPaid
+        ? "cash"
+        : "existing";
+  const paymentAmountInput = formData.get("paymentAmount");
+  const requestedPaymentAmount =
+    typeof paymentAmountInput === "string" && paymentAmountInput.trim()
+      ? Number(paymentAmountInput)
+      : Number.NaN;
+  const waiverReason =
+    typeof formData.get("waiverReason") === "string"
+      ? String(formData.get("waiverReason")).trim()
+      : "";
+  const idempotencyKey =
+    typeof formData.get("idempotencyKey") === "string"
+      ? String(formData.get("idempotencyKey")).trim()
+      : "";
   if (typeof eventId !== "string" || !eventId) {
     return { ok: false, note: "Falta eventId." };
   }
@@ -631,28 +655,13 @@ export async function quickManualCheckInAction(
       ) ?? Array.from(candidates.values())[0] ?? null;
   }
 
-  // En un evento de pago, un nombre nuevo solo se puede registrar si el
-  // admin confirma el pago en puerta. Un confirmado parcialmente pagado ya
-  // está habilitado por el contrato actual del evento.
-  const currentPaymentStatus = confirmation?.payment_status ?? null;
-  const registrationAllowedWithoutNewPayment =
-    !isPaidEvent ||
-    currentPaymentStatus === "paid" ||
-    currentPaymentStatus === "paid_manual" ||
-    currentPaymentStatus === "partial";
-  if (isPaidEvent && !registrationAllowedWithoutNewPayment && !paid) {
-    return {
-      ok: false,
-      note: "Pago pendiente. Marca “Pagado en puerta” para registrar el acceso.",
-    };
-  }
-  if (currentPaymentStatus === "revoked") {
+  if (confirmation?.payment_status === "revoked") {
     return { ok: false, note: "Este registro tiene el pago revocado y no puede entrar." };
   }
 
-  // Si es una persona nueva de un evento de pago, creamos la confirmation
-  // antes del pago para que el ledger conserve la identidad exacta.
-  if (!confirmation && isPaidEvent && paid) {
+  // Un pago o una cortesía de un evento con costo siempre quedan ligados a
+  // una confirmación exacta. Un evento gratuito conserva el walk-in simple.
+  if (!confirmation && isPaidEvent && (paymentMode === "cash" || paymentMode === "waive")) {
     const created = await createConfirmation({
       eventId,
       name: cleanName,
@@ -671,26 +680,155 @@ export async function quickManualCheckInAction(
     };
   }
 
-  let paymentStatus = currentPaymentStatus ?? (isPaidEvent ? "pending" : "not_required");
-  const needsManualPayment =
-    isPaidEvent &&
-    paid &&
-    paymentStatus !== "paid" &&
-    paymentStatus !== "paid_manual" &&
-    paymentStatus !== "partial";
-  if (confirmation && needsManualPayment) {
-    const paymentResult = await registerManualPayment({
+  let paymentSummary = confirmation
+    ? await getEventPaymentSummary(supabase, eventId, confirmation.id)
+    : null;
+  let paymentStatus = paymentSummary?.status ?? (isPaidEvent ? "pending" : "not_required");
+  let paymentScope = paymentSummary?.scope ?? "individual";
+  let registeredPaymentAmount = 0;
+
+  if (isPaidEvent && paymentMode === "existing") {
+    const canEnter =
+      paymentSummary?.status === "paid" ||
+      paymentSummary?.status === "partial" ||
+      paymentSummary?.status === "not_required";
+    if (!confirmation || !canEnter) {
+      return {
+        ok: false,
+        note: "El registro sigue pendiente. Cobra el saldo o marca una cortesía con motivo.",
+      };
+    }
+  }
+
+  if (isPaidEvent && paymentMode === "waive") {
+    if (!confirmation) {
+      return { ok: false, note: "No se pudo crear la confirmación para la cortesía." };
+    }
+    if (waiverReason.length < 5) {
+      return { ok: false, note: "Escribe el motivo de la beca o cortesía." };
+    }
+    if (
+      !paymentSummary ||
+      paymentSummary.scope === "promotion" ||
+      paymentSummary.scope === "group" ||
+      paymentSummary.scope === "ambiguous" ||
+      paymentSummary.paidMxn > 0
+    ) {
+      return {
+        ok: false,
+        note: "No se puede convertir en cortesía un registro con pago o saldo compartido.",
+      };
+    }
+    const stateResult = await setEventConfirmationPaymentState(supabase, {
+      confirmationId: confirmation.id,
+      paymentStatus: "not_required",
+    });
+    if (!stateResult.ok) {
+      return { ok: false, note: stateResult.error ?? "No se pudo registrar la cortesía." };
+    }
+    try {
+      await logAdminAction({
+        actor_email: admin.email ?? "admin@qlick",
+        action: "event_payment_waived_at_check_in",
+        entity_type: "event_confirmation",
+        entity_id: confirmation.id,
+        metadata: { eventId, reason: waiverReason },
+        before: { payment_status: confirmation.payment_status ?? null },
+        after: { payment_status: "not_required" },
+      });
+    } catch {
+      // La cortesía ya fue persistida; un fallo del log no debe duplicar el intento.
+    }
+    paymentSummary = await getEventPaymentSummary(supabase, eventId, confirmation.id);
+    paymentStatus = "not_required";
+    paymentScope = "waived";
+  }
+
+  if (isPaidEvent && paymentMode === "cash") {
+    if (!confirmation || !paymentSummary) {
+      return { ok: false, note: "No se pudo resolver el saldo del registro." };
+    }
+    if (paymentSummary.status === "ambiguous" || paymentSummary.scope === "ambiguous") {
+      return {
+        ok: false,
+        note: "Este registro pertenece a más de un saldo. Concílialo antes de cobrar.",
+      };
+    }
+    if (paymentSummary.status === "revoked" || paymentSummary.status === "not_required") {
+      return { ok: false, note: "Este registro no admite un cobro en su estado actual." };
+    }
+    if (!Number.isFinite(requestedPaymentAmount) || requestedPaymentAmount <= 0) {
+      return { ok: false, note: "Indica un monto recibido mayor que cero." };
+    }
+    if (requestedPaymentAmount > paymentSummary.balanceDueMxn) {
+      return {
+        ok: false,
+        note: `El saldo pendiente es de ${paymentSummary.balanceDueMxn.toLocaleString("es-MX")} MXN.`,
+      };
+    }
+    if (idempotencyKey.length < 16) {
+      return { ok: false, note: "No se pudo identificar el intento de cobro. Recarga e intenta de nuevo." };
+    }
+
+    const paymentResult = await registerEventCheckInPayment({
+      supabase,
       eventId,
       confirmationId: confirmation.id,
-      method: "cash",
-      amountMXN: eventPriceMXN,
-      notes: "Check-in rápido manual en puerta",
+      amountMxn: requestedPaymentAmount,
       actorEmail: admin.email ?? "admin@qlick",
+      idempotencyKey,
+      notes: "Cobro en check-in rápido manual",
     });
     if (!paymentResult.ok) {
-      return { ok: false, note: paymentResult.error ?? "No se pudo registrar el pago." };
+      const note = paymentResult.error?.includes("exceeds the remaining balance")
+        ? "El monto supera el saldo pendiente. Recarga la vista y verifica el ledger."
+        : paymentResult.error?.includes("ambiguous shared payment scope")
+          ? "El registro tiene más de un saldo compartido y requiere conciliación."
+          : "No se pudo registrar el cobro de forma atómica.";
+      return { ok: false, note };
     }
-    paymentStatus = paymentResult.paymentStatus ?? "paid";
+
+    registeredPaymentAmount = requestedPaymentAmount;
+    paymentSummary = await getEventPaymentSummary(supabase, eventId, confirmation.id);
+    paymentStatus = paymentSummary?.status ?? paymentResult.status;
+    paymentScope = paymentSummary?.scope ?? paymentResult.scope;
+
+    // Mantiene el comportamiento previo de entrega de pase sin hacer que un
+    // fallo de correo revierta el pago financiero ya confirmado.
+    try {
+      if (paymentResult.scope === "promotion" && paymentResult.scopeId) {
+        const { data: promoOrder } = await supabase
+          .from("event_promo_orders" as never)
+          .select("primary_confirmation_id")
+          .eq("id" as never, paymentResult.scopeId as never)
+          .maybeSingle();
+        const primaryConfirmationId = (promoOrder as { primary_confirmation_id?: string } | null)
+          ?.primary_confirmation_id;
+        if (primaryConfirmationId) {
+          const { createSharedPromoQr } = await import("@/lib/events/promo-orders-server");
+          await createSharedPromoQr({
+            orderId: paymentResult.scopeId,
+            eventId,
+            primaryConfirmationId,
+          });
+        }
+      } else {
+        const [{ getEventById }, { sendQrPassForConfirmation }] = await Promise.all([
+          import("@/lib/events/events-server"),
+          import("@/lib/email/event-qr-pass"),
+        ]);
+        const event = await getEventById(eventId);
+        if (event) {
+          await sendQrPassForConfirmation({
+            confirmationId: confirmation.id,
+            event,
+            skipIfAlreadySent: true,
+          });
+        }
+      }
+    } catch {
+      // Pago y saldo son la fuente de verdad. La entrega queda reintentable.
+    }
   }
 
   const attendeeBase = {
@@ -767,7 +905,9 @@ export async function quickManualCheckInAction(
         eventId,
         confirmationId: confirmation?.id ?? null,
         name: attendeeBase.name,
-        paid,
+        paymentMode,
+        registeredPaymentAmount,
+        paymentScope,
         paymentStatus,
       },
     });
@@ -781,11 +921,12 @@ export async function quickManualCheckInAction(
     attendeeId: attendeeId ?? undefined,
     confirmationId: confirmation?.id,
     paymentStatus,
-    note: needsManualPayment
-      ? `Check-in rápido de ${attendeeBase.name} registrado y pago marcado.`
-      : paid && isPaidEvent
-        ? `Check-in rápido de ${attendeeBase.name} registrado; pago o apartado ya registrado.`
-      : `Check-in rápido de ${attendeeBase.name} registrado en Asistentes.`,
+    note:
+      paymentMode === "cash" && registeredPaymentAmount > 0
+        ? `Check-in de ${attendeeBase.name} y cobro de ${registeredPaymentAmount.toLocaleString("es-MX")} MXN registrados. Saldo: ${(paymentSummary?.balanceDueMxn ?? 0).toLocaleString("es-MX")} MXN.`
+        : paymentMode === "waive"
+          ? `Check-in de ${attendeeBase.name} registrado como beca o cortesía.`
+          : `Check-in rápido de ${attendeeBase.name} registrado en Asistentes.`,
   };
 }
 
