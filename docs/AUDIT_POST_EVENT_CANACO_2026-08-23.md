@@ -9,10 +9,11 @@ deuda real pertenece a `event_promo_orders` o `event_payment_groups`. Por eso
 una persona podía aparecer pagada individualmente, deber saldo compartido o no
 poder completar el importe de la promoción.
 
-La rama de auditoría incorpora una solución aditiva: resumen financiero por
-ledger, cobro atómico e idempotente para persona/promoción/grupo, cortesía con
-motivo y bloqueo explícito de casos ambiguos. No se conciliaron identidades ni
-se modificaron pagos, asistentes o QR de producción.
+La solución quedó aplicada en Supabase Production y preparada para publicación:
+resumen financiero por ledger, cobro atómico e idempotente para
+persona/promoción/grupo, cortesía con motivo y bloqueo explícito de casos
+ambiguos. No se conciliaron identidades ni se modificaron pagos, asistentes o
+QR de producción.
 
 ## Alcance y evidencia
 
@@ -91,30 +92,26 @@ se modificaron pagos, asistentes o QR de producción.
 
 | Severidad | Hallazgo | Estado / acción |
 |---|---|---|
-| Crítico | Un secreto de webhook Stripe versionado coincidía con el configurado localmente; además había llaves de proveedor incrustadas en documentación/scripts. | Rotar credenciales en Stripe/proveedor y Vercel. La sanitización se publicará después del PR #105 para que GitHub no vuelva a mostrar los valores en el diff. |
+| Crítico | Un secreto de webhook Stripe versionado coincidía con el configurado localmente; además había llaves de proveedor incrustadas en documentación/scripts. | Archivos sanitizados en PR #106. Rotar credenciales en Stripe/proveedor y Vercel; la historia Git requiere una decisión separada. |
 | Alto | Revocación de pago sin filtro de confirmación. | Corregido y cubierto por regresión. |
 | Alto | Login de pruebas productivo aceptaba cualquier correo con el secreto. | Restringido por allowlist y comparación segura. |
 | Alto | 4 vulnerabilidades de dependencias de producción (`next`, `xlsx` y transitivas). | Pendiente actualización/migración; `xlsx` no ofrece fix automático en el árbol actual. |
 | Alto | 11 advertencias del asesor Supabase: 8 funciones con `search_path` mutable, 2 extensiones en `public` y protección contra contraseñas filtradas desactivada. | Pendiente migración/configuración separada y verificación. |
 | Medio | 29 advertencias de rendimiento: RLS init plan, políticas permisivas múltiples e índices duplicados. | Backlog de optimización; no bloquea este arreglo. |
-| Medio | 105 migraciones en el repo frente a 29 entradas en historial remoto. | Conciliar baseline sin reaplicar DDL histórico. La nueva migración no debe aplicarse hasta completar ese control. |
+| Medio | 105 migraciones en el repo frente a 29 entradas en historial remoto. | La migración del Check-in ya está aplicada y verificada; conciliar baseline sin reaplicar DDL histórico. |
 | Medio | Grants amplios en tablas de eventos aunque RLS actualmente niega por ausencia de políticas. | Revocar grants innecesarios y documentar contratos públicos. |
 | Medio | No se pudo confirmar branch protection con el token disponible. | Verificación administrativa pendiente. |
 
 ## Despliegue seguro
 
-Este cambio no está desplegado. Orden obligatorio:
+La migración ya está aplicada; el código todavía espera merge/deploy. Orden restante:
 
-1. Mergear primero el PR #105, sanitizar los cinco archivos en un PR separado,
-   rotar los secretos expuestos y actualizar Vercel/proveedores. Retirar las
-   reglas temporales `-diff` solo cuando el árbol sanitizado ya sea la base.
+1. Rotar los secretos expuestos y actualizar Vercel/proveedores.
 2. Revisar y conciliar el historial de migraciones de Supabase.
-3. Ejecutar `20260824035248_post_event_payment_integrity.sql` por el protocolo
-   Management API y verificar función, grants, RLS y constraints.
-4. Desplegar el código y probar en preview con datos sintéticos: individual,
+3. Mergear PR #106 y probar en preview con datos sintéticos: individual,
    promoción parcial, grupo parcial, cortesía, reintento idempotente,
    sobrepago rechazado y caso ambiguo bloqueado.
-5. Publicar y hacer smoke autenticado. Confirmar por consulta que ledger,
+4. Publicar y hacer smoke autenticado. Confirmar por consulta que ledger,
    saldos, asistentes y auditoría coinciden.
 
 Rollback: revertir el deploy de aplicación. La migración es aditiva; no se
@@ -132,15 +129,14 @@ de cobro rápido y usar conciliación manual hasta investigar.
 - Regresiones nuevas: 11/11 correctas.
 - Suite oficial: 1,752 pruebas correctas, 1 omitida y 11 archivos E2E fallaron
   únicamente porque el worktree no carga credenciales de Supabase/proveedor.
-- Migración: preview del comando Management API correcto y sin ejecución. No
-  pudo levantarse Postgres local porque Docker no está disponible.
+- Migración: Management API respondió `201`; lectura posterior confirmó tablas,
+  RPC y constraint. No pudo levantarse Postgres local porque Docker no está
+  disponible.
 
 ## Límites de esta auditoría
 
 - No se atribuyeron pagos compartidos a personas sin mapeo confirmado.
 - No se rotaron secretos ni se reescribió historia Git: son acciones externas
   o destructivas que requieren ejecución controlada.
-- La sanitización no forma parte de este PR para evitar que GitHub vuelva a
-  renderizar credenciales históricas; queda secuenciada detrás del PR #105.
-- No se aplicó la migración ni se hizo deploy de estos cambios.
+- El código todavía no está desplegado; la migración sí está aplicada.
 - Los datos del evento son un snapshot auditado, no un contador en vivo.
