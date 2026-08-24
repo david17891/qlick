@@ -9,8 +9,8 @@ deuda real pertenece a `event_promo_orders` o `event_payment_groups`. Por eso
 una persona podía aparecer pagada individualmente, deber saldo compartido o no
 poder completar el importe de la promoción.
 
-La migración quedó aplicada en Supabase Production y el código está preparado
-para publicación: resumen financiero por ledger, cobro atómico e idempotente para
+La migración quedó aplicada en Supabase Production y el código quedó desplegado
+en `main`: resumen financiero por ledger, cobro atómico e idempotente para
 persona/promoción/grupo, cortesía con
 motivo y bloqueo explícito de casos ambiguos. No se conciliaron identidades ni
 se modificaron pagos, asistentes o QR de producción.
@@ -29,12 +29,13 @@ se modificaron pagos, asistentes o QR de producción.
 
 ### GitHub y producción
 
-- `origin/main` auditado: `3e399bf`.
-- Producción verificada por GitHub Deployments: deployment `6006495261`, estado
-  `success`, commit `f51ed8b`, publicado el 2026-08-20.
+- `origin/main` auditado después del merge: `5c07082`.
+- Producción verificada por GitHub Deployments: deployment `6056828176`, estado
+  `success`, commit `5c07082`, publicado el 2026-08-24. Vercel reportó
+  `Deployment has completed`.
 - Los tres parches operativos posteriores al evento —preimpresión visible,
-  confirmación sin contacto y zona horaria— estaban en producción pero no en
-  `main`. Sus seis commits se integraron en esta rama para eliminar el drift.
+  confirmación sin contacto y zona horaria— quedaron integrados junto con la
+  corrección de saldos para eliminar el drift.
 - PR #93 y PR #95, que agilizaron y ampliaron la búsqueda del Check-in, fueron
   mergeados con CI correcto. Su E2E de Supabase quedó omitido, así que CI no
   probó el saldo promocional real.
@@ -72,7 +73,7 @@ se modificaron pagos, asistentes o QR de producción.
 5. La revocación de un pago actualizaba todos los accesos activos del evento;
    faltaba filtrar por `confirmation_id`.
 
-## Corrección preparada
+## Corrección desplegada
 
 - `event-payment-summary.ts` calcula total, pagado y saldo desde el ledger y
   clasifica el alcance como individual, promoción, grupo, cortesía o ambiguo.
@@ -104,14 +105,14 @@ se modificaron pagos, asistentes o QR de producción.
 
 ## Despliegue seguro
 
-La migración ya está aplicada; el código espera merge/deploy. Orden restante:
+La migración y el código ya están en producción. Orden restante:
 
 1. Autorizar la purga de historial y rotar los secretos expuestos en
    Stripe/proveedores y Vercel.
-2. Mergear este PR y probar en preview con datos sintéticos: individual,
+2. Ejecutar smoke autenticado en producción con datos sintéticos: individual,
    promoción parcial, grupo parcial, cortesía, reintento idempotente,
    sobrepago rechazado y caso ambiguo bloqueado.
-3. Publicar y hacer smoke autenticado. Confirmar por consulta que ledger,
+3. Confirmar por consulta que ledger,
    saldos, asistentes y auditoría coinciden.
 
 Rollback: revertir el deploy de aplicación. La migración es aditiva; no se
@@ -138,7 +139,8 @@ de cobro rápido y usar conciliación manual hasta investigar.
 - No se atribuyeron pagos compartidos a personas sin mapeo confirmado.
 - No se rotaron secretos ni se reescribió historia Git: son acciones externas
   o destructivas que requieren ejecución controlada.
-- El código todavía no está desplegado; la migración sí está aplicada.
+- El deployment productivo fue verificado como exitoso; falta smoke autenticado
+  y verificación de los ocho escenarios contra datos sintéticos.
 - La sanitización de los cinco archivos no se incluyó en este PR porque GitHub
   vuelve a mostrar sus líneas antiguas; requiere reescritura de historial.
 - Los datos del evento son un snapshot auditado, no un contador en vivo.

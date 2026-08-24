@@ -1370,3 +1370,12 @@ eservation_enabled se interpretaba como alse (silent clean). Fix: error 400 cla
   órdenes existentes. El código queda pendiente de merge/deploy.
 - La sanitización de cinco archivos requiere purga de historial explícitamente
   autorizada; no se volvió a publicar para evitar reexponer sus líneas antiguas.
+## 2026-08-24 — corrección de Check-in desplegada
+
+- PR #109 quedó mergeado en `main` como `5c07082`. Vercel/GitHub registró el
+  deployment Production `6056828176` con estado `success`.
+- La migración de integridad ya aplicada (`20260824035248_post_event_payment_integrity.sql`)
+  y el código de saldos/cobro atómico quedaron publicados sin reasignar pagos
+  ni modificar confirmaciones, asistentes, QR u órdenes existentes.
+- Pendiente: smoke autenticado de ocho escenarios sintéticos y purga/rotación
+  de los secretos históricos, que requiere autorización destructiva separada.
