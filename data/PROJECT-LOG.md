@@ -1344,3 +1344,20 @@ eservation_enabled se interpretaba como alse (silent clean). Fix: error 400 cla
 - Se corrigió `src/app/check-in/[token]/CheckInClient.tsx`: el pase usaba `America/Mexico_City` y mostraba 5:00 p. m.; ahora usa la zona canónica `America/Phoenix`, por lo que el evento CANACO muestra 4:00 p. m. a 8:00 p. m.
 - Commit `f51ed8b`; deployment productivo `dpl_DksjRKtbEgEXMeWBD81wMnU2JfRg` quedó `READY` con aliases públicos activos.
 - Verificación: type-check, lint y build pasan; evento público 200; pase QR de Lizzy renderiza `04:00 p.m.` y no `05:00 p.m.`; PNG del QR 200. No hubo cambios en DB, pagos, confirmaciones o tokens.
+## 2026-08-23 — auditoría post-evento y hardening de Check-in (pre-deploy)
+
+- Se auditó GitHub, deployment, Supabase, seguridad y el evento CANACO sin
+  mutar pagos, confirmaciones, asistentes ni QR de producción.
+- Causa raíz: Check-in usaba estado/precio individual para deudas cuyo ledger
+  pertenecía a promoción o grupo. Se preparó resumen por alcance, cobro
+  atómico e idempotente, cortesía justificada y bloqueo de ambigüedades.
+- Se corrigió la revocación masiva accidental de `event_access` y se restringió
+  `/api/dev/login` productivo a admin/allowlist con comparación segura.
+- Se identificaron secretos versionados y se cerró el PR #104 cuando GitHub
+  volvió a mostrarlos en el diff. La sanitización quedó secuenciada detrás del
+  PR #105; rotación externa e historia Git siguen siendo gate de despliegue.
+- Se unificaron en la rama los seis commits que estaban en producción pero no
+  en `main`. Producción verificada permanece en `f51ed8b`; la nueva migración y
+  el código todavía no están desplegados.
+- Auditoría completa: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`; decisión
+  D-026; pendientes actualizados en `docs/OPEN_ITEMS.md`.
