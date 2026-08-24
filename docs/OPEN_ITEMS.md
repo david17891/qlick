@@ -19,6 +19,30 @@
 
 ---
 
+## Auditoría post-evento CANACO — 2026-08-23
+
+- 🔴 **Rotar secretos expuestos:** rotar el secreto de webhook Stripe que
+  coincidía con configuración local y las llaves de proveedor encontradas;
+  actualizar Vercel y verificar recepción firmada. La redacción del árbol
+  actual no elimina copias del historial Git.
+- 🔴 **Gate de despliegue Check-in:** revisar/aplicar la migración
+  `20260824035248_post_event_payment_integrity.sql` antes del código y ejecutar
+  los ocho escenarios sintéticos del audit. No mergear a producción en orden
+  inverso.
+- 🟠 **Conciliar historial de Supabase:** repo con 105 migraciones históricas y
+  remoto con 29 entradas observadas. Crear baseline verificable; no reaplicar
+  ciegamente SQL histórico.
+- 🟠 **Cerrar asesores de seguridad Supabase:** 8 funciones con `search_path`
+  mutable, extensiones `pg_trgm`/`pg_net` en `public` y leaked-password
+  protection desactivada.
+- 🟠 **Actualizar dependencias vulnerables:** 4 high en producción, incluyendo
+  `next` y `xlsx`; definir sustitución de `xlsx` si sigue sin fix soportado.
+- 🟡 **RLS/performance:** reducir grants, corregir init plans, políticas
+  permisivas múltiples, FKs sin índice e índices duplicados.
+- 🟡 **GitHub:** verificar branch protection con token administrativo; el PAT
+  usado por la auditoría recibió `403` para esa lectura.
+- Referencia: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
+
 ## Snapshot operativo 2026-08-13 — housekeeping
 
 ## Auditoría de entregas y handoff 2026-08-15
@@ -2449,15 +2473,15 @@ El commit `9c606de` ("captura universal de nombre humano en cualquier turno", me
 
 ### 🟠 ACCIÓN REQUERIDA: Revocar API key de DeepSeek expuesta en repo (2026-07-14)
 
-**Síntoma:** la key `sk-26261d4559c0475ea12b16cb418f09c9` quedó visible en commits del repo (data/PROJECT-LOG.md y docs/STATUS.md) durante el sprint v0.10 (commit `95a7398`).
+**Síntoma:** la key `[REDACTED_ROTATE_KEY]` quedó visible en commits del repo (data/PROJECT-LOG.md y docs/STATUS.md) durante el sprint v0.10 (commit `95a7398`).
 
 **Acción inmediata de David:**
 1. Ir a https://platform.deepseek.com/api_keys
-2. Revocar la key `sk-26261d4559c0475ea12b16cb418f09c9`.
+2. Revocar la key `[REDACTED_ROTATE_KEY]`.
 3. Generar una nueva key con el mismo nombre o nuevo.
 4. Actualizar la key en `.env.local` + Vercel env vars.
 
-**Severidad:** 🟠 Media. La key ya está expuesta en el historial del repo. Asumimos que el repo es privado (o que David ya rotó esta key). El sprint 2026-07-19 usa una key DIFERENTE (`sk-cebe535c92ec4e5fa9d9baac02efee3f`) que NO está en el repo (verificado via `git grep`).
+**Severidad:** 🟠 Media. La key ya está expuesta en el historial del repo. Asumimos que el repo es privado (o que David ya rotó esta key). El sprint 2026-07-19 usa una key DIFERENTE (`[REDACTED_ROTATE_KEY]`) que NO está en el repo (verificado via `git grep`).
 
 **Lección:** nunca pegar keys reales en PROJECT-LOG ni en docs. Solo decir "key temporal sk-..." sin el valor completo. Aplicar a partir de ahora.
 - 🟠 **Caso Mari (captura tardía de nombre)**: queda sin resolver. Diseño 2.0 con LLM en el loop, NO heurística. Mantener `isValidHumanName` y los sets (CONVERSATIONAL_FILLER_WORDS, QLICK_DOMAIN_WORDS, PLACEHOLDER_NAMES_UI) como contexto para el LLM, no como gates duros.

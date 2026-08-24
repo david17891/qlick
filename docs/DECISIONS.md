@@ -597,40 +597,59 @@ decidi√≥, por qu√©, qu√© alternativas se consideraron, el riesgo y c√≥mo reverti
 
 ---
 
-## D-025 ∑ Agente Comercial S˙per Ejecutivo y Modo AutÛnomo con Guardrails Duros (Sprint v15)
+## D-025 ¬∑ Agente Comercial S√∫per Ejecutivo y Modo Aut√≥nomo con Guardrails Duros (Sprint v15)
 
 - **Fecha:** 2026-07-11
-- **DecisiÛn:**
-  1. Crear el modo super_executive en system_settings.bot_global_mode (sumado a los modos socratic_autopilot_v2 y socratic_no_tools_v1 que ya existÌan). El provider deepseek dispatchea entre uildSystemPrompt (socr·tico) y uildSuperExecutivePrompt (S˙per Ejecutivo) seg˙n este flag.
-  2. El bot de WhatsApp opera por defecto en **Modo AutÛnomo con Guardrails Duros**. Esto DEROGA D-016 (modo sugerencia para CRM) para el canal de WhatsApp ó el bot auto-envÌa respuestas con copy veraz validado por alidateAgentReply + stripEscalateFlag + safety-net. El modo sugerencia se reserva para el CRM (donde el humano edita antes de enviar).
-  3. El prompt S˙per Ejecutivo (uildSuperExecutivePrompt en src/lib/ai/agent-prompts.ts) tiene 4 ramas de copy veraz seg˙n EventOfferType:
+- **Decisi√≥n:**
+  1. Crear el modo super_executive en system_settings.bot_global_mode (sumado a los modos socratic_autopilot_v2 y socratic_no_tools_v1 que ya exist√≠an). El provider deepseek dispatchea entre uildSystemPrompt (socr√°tico) y uildSuperExecutivePrompt (S√∫per Ejecutivo) seg√∫n este flag.
+  2. El bot de WhatsApp opera por defecto en **Modo Aut√≥nomo con Guardrails Duros**. Esto DEROGA D-016 (modo sugerencia para CRM) para el canal de WhatsApp ‚Äî el bot auto-env√≠a respuestas con copy veraz validado por alidateAgentReply + stripEscalateFlag + safety-net. El modo sugerencia se reserva para el CRM (donde el humano edita antes de enviar).
+  3. El prompt S√∫per Ejecutivo (uildSuperExecutivePrompt en src/lib/ai/agent-prompts.ts) tiene 4 ramas de copy veraz seg√∫n EventOfferType:
      - ree_masterclass: "Te paso los detalles y el enlace para que finalices tu registro gratuito en la plataforma."
-     - paid_workshop:    "Te aparto tu lugar en el taller en este momento. Te paso el enlace de pago para que completes tu inscripciÛn y asegures tu cupo." (cero anglicismos; nunca "right now" / "liga").
-     - 2b_service:      "Te conecto con un especialista de nuestro equipo que te contactar· en breve, o si prefieres te paso el enlace para elegir tu horario disponible." + emite [[ESCALATE_HUMAN]].
-     - unknown:          "DÈjame confirmarte los detalles exactos con nuestro equipo de coordinaciÛn para darte la informaciÛn precisa."
-  4. JerarquÌa de Reglas (D-025 + AGENTS.md ßJerarquÌa de EspecializaciÛn): si una regla local del evento (event_rules.rules) entra en contradicciÛn con una Regla de Oro Global (i_bot_rules), LA GLOBAL PREVALECE. Esta cl·usula se inyecta explÌcitamente en el prompt del S˙per Ejecutivo.
-  5. alidateAgentReply (en src/lib/ai/guardrails.ts) acepta un segundo par·metro opcional context: { isFreeEvent?: boolean; allowedPhrases?: string[] }. Si isFreeEvent === true, excluye la palabra "gratis" del filtro de FORBIDDEN_PHRASES (copy veraz en masterclass gratuita). Las frases de falsa confirmaciÛn ("te di acceso", "acceso listo", "confirmo tu pago", "pago aprobado") SIGUEN prohibidas en todos los modos (D-016 sigue vigente para esos 4 strings).
+     - paid_workshop:    "Te aparto tu lugar en el taller en este momento. Te paso el enlace de pago para que completes tu inscripci√≥n y asegures tu cupo." (cero anglicismos; nunca "right now" / "liga").
+     - 2b_service:      "Te conecto con un especialista de nuestro equipo que te contactar√° en breve, o si prefieres te paso el enlace para elegir tu horario disponible." + emite [[ESCALATE_HUMAN]].
+     - unknown:          "D√©jame confirmarte los detalles exactos con nuestro equipo de coordinaci√≥n para darte la informaci√≥n precisa."
+  4. Jerarqu√≠a de Reglas (D-025 + AGENTS.md ¬ßJerarqu√≠a de Especializaci√≥n): si una regla local del evento (event_rules.rules) entra en contradicci√≥n con una Regla de Oro Global (i_bot_rules), LA GLOBAL PREVALECE. Esta cl√°usula se inyecta expl√≠citamente en el prompt del S√∫per Ejecutivo.
+  5. alidateAgentReply (en src/lib/ai/guardrails.ts) acepta un segundo par√°metro opcional context: { isFreeEvent?: boolean; allowedPhrases?: string[] }. Si isFreeEvent === true, excluye la palabra "gratis" del filtro de FORBIDDEN_PHRASES (copy veraz en masterclass gratuita). Las frases de falsa confirmaci√≥n ("te di acceso", "acceso listo", "confirmo tu pago", "pago aprobado") SIGUEN prohibidas en todos los modos (D-016 sigue vigente para esos 4 strings).
   6. stripEscalateFlag(text) (en src/lib/ai/guardrails.ts) limpia el flag interno [[ESCALATE_HUMAN]] del output del LLM antes de enviarlo al lead. El orquestador (bot-engine) usa la presencia del flag para inyectar el handoff a humano.
-  7. classifyEventType(evt) (en src/lib/ai/event-context-loader.ts) clasifica el evento con prioridad dura: price > 0 ? paid_workshop, price === 0 ? ree_masterclass, heurÌstica de descripciÛn (/gratis|sin costo|entrada libre/i) ? ree_masterclass, default ? unknown.
-  8. Siembra: super_executive se habilita en system_settings con ot_global_mode = 'super_executive' (UPSERT idempotente vÌa Management API, ver migration 20260711140000_bot_control_tower_v15.sql para la siembra inicial de los 2 modos socratic_*; el UPSERT a super_executive se hace vÌa scripts/upsert-system-setting.mjs en este PR).
+  7. classifyEventType(evt) (en src/lib/ai/event-context-loader.ts) clasifica el evento con prioridad dura: price > 0 ? paid_workshop, price === 0 ? ree_masterclass, heur√≠stica de descripci√≥n (/gratis|sin costo|entrada libre/i) ? ree_masterclass, default ? unknown.
+  8. Siembra: super_executive se habilita en system_settings con ot_global_mode = 'super_executive' (UPSERT idempotente v√≠a Management API, ver migration 20260711140000_bot_control_tower_v15.sql para la siembra inicial de los 2 modos socratic_*; el UPSERT a super_executive se hace v√≠a scripts/upsert-system-setting.mjs en este PR).
 - **Motivo:**
-  1. El sprint v15 PR #1 (Torre de Control AI, cerrado en commit 6773c89) sembrÛ la UI y la DB para que el admin controle 3 modos del bot. PR #2 entrega el "cerebro" del modo S˙per Ejecutivo (el m·s avanzado de los 3) con copy veraz especÌfico por tipo de oferta.
-  2. El bug raÌz que motivÛ la separaciÛn: el bot prometÌa "Ya quedÛ reservado tu acceso", "Te agendo el martes a las 3pm", "right now", "liga" ó todo copy falso o anglicismo. El prompt S˙per Ejecutivo prohÌbe explÌcitamente cada uno de estos patrones.
-  3. La derogaciÛn de D-016 (modo sugerencia) para WhatsApp es porque el bot YA est· en modo autÛnomo (auto-envÌa con guardrails) desde sprints anteriores; la decisiÛn es formalizar lo que ya se hacÌa en cÛdigo.
-  4. La jerarquÌa de reglas (global > local) es la ˙nica forma de evitar que un admin deshabilite accidentalmente una Regla de Oro global con un event_rules.rules local.
+  1. El sprint v15 PR #1 (Torre de Control AI, cerrado en commit 6773c89) sembr√≥ la UI y la DB para que el admin controle 3 modos del bot. PR #2 entrega el "cerebro" del modo S√∫per Ejecutivo (el m√°s avanzado de los 3) con copy veraz espec√≠fico por tipo de oferta.
+  2. El bug ra√≠z que motiv√≥ la separaci√≥n: el bot promet√≠a "Ya qued√≥ reservado tu acceso", "Te agendo el martes a las 3pm", "right now", "liga" ‚Äî todo copy falso o anglicismo. El prompt S√∫per Ejecutivo proh√≠be expl√≠citamente cada uno de estos patrones.
+  3. La derogaci√≥n de D-016 (modo sugerencia) para WhatsApp es porque el bot YA est√° en modo aut√≥nomo (auto-env√≠a con guardrails) desde sprints anteriores; la decisi√≥n es formalizar lo que ya se hac√≠a en c√≥digo.
+  4. La jerarqu√≠a de reglas (global > local) es la √∫nica forma de evitar que un admin deshabilite accidentalmente una Regla de Oro global con un event_rules.rules local.
 - **Alternativas consideradas:**
-  1. Dejar el bot en modo sugerencia para todo (no auto-enviar) ? rechazada: el funnel actual YA depende del auto-envÌo (latencia < 2.5s end-to-end).
-  2. Quitar el filtro de "gratis" para todos los modos ? rechazada: en paid_workshop y 2b_service decir "gratis" sigue siendo alucinaciÛn.
-  3. JerarquÌa al revÈs (local > global) ? rechazada: un admin con acceso a event_rules podrÌa bypasear la Regla de Oro global accidentalmente.
-  4. No tener modo super_executive y solo tener los 2 socr·ticos ? rechazada: la nueva copy veraz por tipo de oferta requiere su propio prompt.
+  1. Dejar el bot en modo sugerencia para todo (no auto-enviar) ? rechazada: el funnel actual YA depende del auto-env√≠o (latencia < 2.5s end-to-end).
+  2. Quitar el filtro de "gratis" para todos los modos ? rechazada: en paid_workshop y 2b_service decir "gratis" sigue siendo alucinaci√≥n.
+  3. Jerarqu√≠a al rev√©s (local > global) ? rechazada: un admin con acceso a event_rules podr√≠a bypasear la Regla de Oro global accidentalmente.
+  4. No tener modo super_executive y solo tener los 2 socr√°ticos ? rechazada: la nueva copy veraz por tipo de oferta requiere su propio prompt.
 - **Impacto:**
-  - El admin ahora puede alternar entre 3 modos desde /admin?tab=bot sin redeploy. El cambio se refleja en ~30s (cachÈ de system_settings).
+  - El admin ahora puede alternar entre 3 modos desde /admin?tab=bot sin redeploy. El cambio se refleja en ~30s (cach√© de system_settings).
   - El bot de WhatsApp sigue auto-enviando (latencia <2.5s E2E), pero con copy veraz que no promete QR autogestionado, no confirma pagos, no usa anglicismos.
-  - Las Reglas de Oro Globales (i_bot_rules) prevalecen sobre reglas locales ó el admin ya no puede deshabilitarlas accidentalmente vÌa event_rules.
+  - Las Reglas de Oro Globales (i_bot_rules) prevalecen sobre reglas locales ‚Äî el admin ya no puede deshabilitarlas accidentalmente v√≠a event_rules.
   - El log de outbound ahora adjunta uto_sent_source: "bot" para que el admin distinga respuestas del bot vs. templates deterministas.
-  - El modo socratic_no_tools_v1 se mantiene como Kill Switch SRE: desactiva el tool loop sin tocar el prompt socr·tico.
+  - El modo socratic_no_tools_v1 se mantiene como Kill Switch SRE: desactiva el tool loop sin tocar el prompt socr√°tico.
 - **Riesgo:**
-  - El modo super_executive est· sembrado pero NO activado por default. El admin debe activarlo manualmente desde /admin?tab=bot. Esto es defensa en profundidad (D-007 reverse): no se siembra un modo cuyo prompt a˙n no se ha probado.
-  - classifyEventType actualmente NO tiene acceso a price (la columna events.price no existe; el precio va en description). El bot clasifica con la heurÌstica de descripciÛn. Si la descripciÛn NO contiene "gratis" / "sin costo" / "entrada libre", clasifica como unknown (defensivo). MigraciÛn futura: agregar events.price y pasarlo al context.
-  - La inyecciÛn de [[ESCALATE_HUMAN]] requiere que el handoff estÈ activo. Si sendHumanHandoff falla, la escalaciÛn se loggea pero el lead recibe el copy sin el flag (sin escalaciÛn real). Aceptable para v15; v16 cierra este gap.
-- **Reversibilidad:** Alta. ot_global_mode se cambia con un UPSERT; el cÛdigo del provider dispatchea por string. Si super_executive da problemas, volver a socratic_autopilot_v2 con 1 click. Si se quiere remover el modo, eliminar la rama en pickSystemPromptForMode + el case en uildSuperExecutivePrompt. El mode queda huÈrfano en system_settings pero inerte.
+  - El modo super_executive est√° sembrado pero NO activado por default. El admin debe activarlo manualmente desde /admin?tab=bot. Esto es defensa en profundidad (D-007 reverse): no se siembra un modo cuyo prompt a√∫n no se ha probado.
+  - classifyEventType actualmente NO tiene acceso a price (la columna events.price no existe; el precio va en description). El bot clasifica con la heur√≠stica de descripci√≥n. Si la descripci√≥n NO contiene "gratis" / "sin costo" / "entrada libre", clasifica como unknown (defensivo). Migraci√≥n futura: agregar events.price y pasarlo al context.
+  - La inyecci√≥n de [[ESCALATE_HUMAN]] requiere que el handoff est√© activo. Si sendHumanHandoff falla, la escalaci√≥n se loggea pero el lead recibe el copy sin el flag (sin escalaci√≥n real). Aceptable para v15; v16 cierra este gap.
+- **Reversibilidad:** Alta. ot_global_mode se cambia con un UPSERT; el c√≥digo del provider dispatchea por string. Si super_executive da problemas, volver a socratic_autopilot_v2 con 1 click. Si se quiere remover el modo, eliminar la rama en pickSystemPromptForMode + el case en uildSuperExecutivePrompt. El mode queda hu√©rfano en system_settings pero inerte.
+---
+
+## D-026 ¬∑ Check-in resuelve deuda por ledger y alcance financiero (2026-08-23)
+
+**Decisi√≥n.** `event_confirmations.payment_status` es una proyecci√≥n operativa,
+no la fuente de verdad para cobrar. En puerta, la deuda se calcula desde pagos
+aceptados y el alcance activo: confirmaci√≥n individual, orden promocional o
+grupo de pagos. Una cortes√≠a requiere una decisi√≥n expl√≠cita con motivo y no
+puede coexistir con dinero o saldo compartido.
+
+**Consecuencias.** El cobro se registra mediante una RPC transaccional e
+idempotente que bloquea las filas financieras, rechaza sobrepago y actualiza
+las proyecciones relacionadas. Si una confirmaci√≥n pertenece a m√°s de un
+alcance o mezcla `not_required` con un saldo compartido, Check-in la bloquea
+para conciliaci√≥n humana. No se infiere qui√©n pag√≥ ni se reasigna dinero.
+
+**Operaci√≥n.** La migraci√≥n debe aplicarse y verificarse antes de desplegar el
+c√≥digo. El rollback revierte la aplicaci√≥n, no borra el ledger ni deshace DDL
+aditivo. Evidencia: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
