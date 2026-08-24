@@ -1,13 +1,14 @@
 # Project Status — Snapshot vivo
 
-> **Auditoría post-evento 2026-08-23 — CORRECCIÓN PREPARADA, NO
-> DESPLEGADA:** el incidente de Check-in quedó trazado a la mezcla entre estado
+> **Auditoría post-evento 2026-08-23 — MIGRACIÓN APLICADA, CÓDIGO PENDIENTE DE
+> DEPLOY:** el incidente de Check-in quedó trazado a la mezcla entre estado
 > individual y saldos de promoción/grupo. La rama de auditoría unifica los seis
 > commits que estaban en producción fuera de `main` y prepara saldo por ledger,
 > cobro transaccional/idempotente, cortesía justificada, bloqueo de ambigüedad,
 > revocación de acceso acotada y hardening de `/api/dev/login`. Producción sigue
-> en commit `f51ed8b`; no se aplicó la migración ni se tocaron datos financieros.
-> Antes del deploy son obligatorias la rotación de secretos expuestos y la
+> en commit `f51ed8b`; la migración `20260824035248_post_event_payment_integrity.sql`
+> fue aplicada vía Management API y verificada por lectura; no se tocaron datos
+> financieros. Antes del deploy son obligatorias la rotación de secretos y la
 > conciliación del historial remoto de migraciones. Evidencia y rollout:
 > `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
 
