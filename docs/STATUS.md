@@ -1,5 +1,16 @@
 # Project Status — Snapshot vivo
 
+> **Auditoría post-evento 2026-08-23 — CORRECCIÓN PREPARADA, NO
+> DESPLEGADA:** el incidente de Check-in quedó trazado a la mezcla entre estado
+> individual y saldos de promoción/grupo. La rama de auditoría unifica los seis
+> commits que estaban en producción fuera de `main` y prepara saldo por ledger,
+> cobro transaccional/idempotente, cortesía justificada, bloqueo de ambigüedad,
+> revocación de acceso acotada y hardening de `/api/dev/login`. Producción sigue
+> en commit `f51ed8b`; no se aplicó la migración ni se tocaron datos financieros.
+> Antes del deploy son obligatorias la rotación de secretos expuestos y la
+> conciliación del historial remoto de migraciones. Evidencia y rollout:
+> `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
+
 > **Deploy 2026-08-20 — corrección de horario en pases QR:** el deployment
 > `dpl_DksjRKtbEgEXMeWBD81wMnU2JfRg` quedó `READY` en producción con el
 > commit `f51ed8b`. La vista pública `/check-in/[token]` ahora usa la zona
