@@ -1379,3 +1379,17 @@ eservation_enabled se interpretaba como alse (silent clean). Fix: error 400 cla
   ni modificar confirmaciones, asistentes, QR u órdenes existentes.
 - Pendiente: smoke autenticado de ocho escenarios sintéticos y purga/rotación
   de los secretos históricos, que requiere autorización destructiva separada.
+
+## 2026-08-24 — plan maestro de auditoría integral documentado
+
+- Se consolidó en `docs/AUDIT_MASTER_PLAN_2026-08-24.md` el estado productivo,
+  la evidencia de PR #111/deployment `6057198375`, la migración aplicada y el
+  puntaje provisional de 71/100.
+- Se corrigió la redacción del hallazgo: son cinco archivos históricos con
+  material sensible o relacionado con secretos, no cinco credenciales únicas.
+  No se imprimieron valores; rotación y purga permanecen pendientes y separadas.
+- Se dejó un runbook para mañana con orden seguro: rotar antes de purgar,
+  revisar Supabase Advisors, conciliar migraciones, actualizar dependencias y
+  ejecutar smoke autenticado multi-evento usando únicamente datos sintéticos.
+- La documentación no mutó pagos, confirmaciones, asistentes, QR, órdenes ni
+  variables de entorno de producción.
