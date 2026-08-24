@@ -754,6 +754,7 @@ export async function revokeManualPayment(params: {
         .slice(0, 16)}`,
     } as never)
     .eq("event_id", params.eventId)
+    .eq("confirmation_id", params.confirmationId)
     .eq("access_status", "active");
 
   // Si accessErr es por "no hay rows" (PGRST116), no es fatal.

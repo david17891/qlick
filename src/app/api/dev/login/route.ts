@@ -26,7 +26,8 @@
  * - DEV_ADMIN_SECRET debe estar configurado en .env.local + Vercel → si no, 404.
  * - El `secret` enviado en el body debe coincidir con DEV_ADMIN_SECRET.
  * - (Removido 2026-06-29: NODE_ENV check. El endpoint corre en todos los envs.)
- * - (Removido 2026-06-29: isAdminEmail check. Acepta cualquier email.)
+ * - En producción, el correo debe ser admin o estar en
+ *   DEV_LOGIN_EMAIL_ALLOWLIST. Fuera de producción acepta cualquier correo.
  *
  * FLUJO
  * 1. Valida los gates.
@@ -37,7 +38,7 @@
  * 4. Devuelve { ok: true, email, userId, redirectTo, isAdmin }.
  *
  * SEGURIDAD (resumen)
- * - El secret es la única barrera (64 chars hex = 256 bits de entropía).
+ * - El secret se compara en tiempo constante y no es la única barrera en prod.
  * - El password es aleatorio por request (no reutilizable).
  * - Auto-crea el user si no existe — útil para tests, no abusar en prod real.
  * - NO publicar el secret. Mantener en .env.local + Vercel env vars.
@@ -90,6 +91,10 @@ import { isAdminEmail } from "@/lib/auth/admin-auth";
 import { supabaseConfig, isValidSupabaseUrl } from "@/lib/supabase/config";
 import { recordAndCheckRateLimit, getClientIp } from "@/lib/api/rate-limit";
 import { logAdminAction } from "@/lib/crm/audit-server";
+import {
+  isDevLoginEmailAllowed,
+  safeSecretEqual,
+} from "@/lib/auth/dev-login-security";
 
 export const dynamic = "force-dynamic";
 
@@ -177,7 +182,7 @@ export async function POST(request: Request) {
   }
 
   // Gate 4: secret correcto.
-  const secretOk = secret === expectedSecret;
+  const secretOk = safeSecretEqual(secret, expectedSecret);
   if (!secretOk) {
     // Audit log del secret incorrecto (best-effort, no rompe el response).
     await logAdminAction({
@@ -193,7 +198,26 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ error: "Secret incorrecto." }, { status: 403 });
   }
-  // (Removido 2026-06-29: isAdminEmail check. Acepta cualquier email.)
+  const adminCheck = isAdminEmail(email);
+  const emailAllowed = isDevLoginEmailAllowed({
+    email,
+    isProduction: process.env.NODE_ENV === "production",
+    isAdmin: adminCheck,
+    extraAllowlist: process.env.DEV_LOGIN_EMAIL_ALLOWLIST,
+  });
+  if (!emailAllowed) {
+    await logAdminAction({
+      actor_email: email,
+      action: "dev_login_failure",
+      entity_type: "dev_login",
+      entity_id: null,
+      metadata: {
+        reason: "email_not_allowed",
+        ip: clientIp,
+      },
+    });
+    return NextResponse.json({ error: "Correo no autorizado." }, { status: 403 });
+  }
 
   // Audit log del intento que pasó el secret (best-effort).
   await logAdminAction({
@@ -290,7 +314,6 @@ export async function POST(request: Request) {
   // Patrón de NextResponse: construimos la response primero y conectamos
   // los setAll() del SSR client a ella. Esto escribe las cookies sb-* en
   // la response que devolvemos.
-  const adminCheck = isAdminEmail(email);
   const res = NextResponse.json({
     ok: true,
     email,
