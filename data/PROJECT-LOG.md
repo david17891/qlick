@@ -1361,3 +1361,12 @@ eservation_enabled se interpretaba como alse (silent clean). Fix: error 400 cla
   el código todavía no están desplegados.
 - Auditoría completa: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`; decisión
   D-026; pendientes actualizados en `docs/OPEN_ITEMS.md`.
+# 2026-08-24 — migración de integridad Check-in aplicada
+
+- Se aplicó `20260824035248_post_event_payment_integrity.sql` en Supabase
+  Production vía Management API (`201`). La lectura posterior confirmó las
+  tablas de grupos, la RPC de cobro y el constraint de no sobrepago.
+- No se reasignaron pagos ni se modificaron confirmaciones, asistentes, QR u
+  órdenes existentes. El código queda pendiente de merge/deploy.
+- La sanitización de cinco archivos requiere purga de historial explícitamente
+  autorizada; no se volvió a publicar para evitar reexponer sus líneas antiguas.

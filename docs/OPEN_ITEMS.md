@@ -19,30 +19,6 @@
 
 ---
 
-## Auditoría post-evento CANACO — 2026-08-23
-
-- 🔴 **Rotar y sanitizar secretos expuestos:** mergear primero el PR #105 para
-  ocultar el diff histórico, sanitizar en un PR separado, rotar en
-  Stripe/proveedor y actualizar/verificar Vercel. La historia Git requiere una
-  decisión destructiva independiente.
-- 🔴 **Gate de despliegue Check-in:** revisar/aplicar la migración
-  `20260824035248_post_event_payment_integrity.sql` antes del código y ejecutar
-  los ocho escenarios sintéticos del audit. No mergear a producción en orden
-  inverso.
-- 🟠 **Conciliar historial de Supabase:** repo con 105 migraciones históricas y
-  remoto con 29 entradas observadas. Crear baseline verificable; no reaplicar
-  ciegamente SQL histórico.
-- 🟠 **Cerrar asesores de seguridad Supabase:** 8 funciones con `search_path`
-  mutable, extensiones `pg_trgm`/`pg_net` en `public` y leaked-password
-  protection desactivada.
-- 🟠 **Actualizar dependencias vulnerables:** 4 high en producción, incluyendo
-  `next` y `xlsx`; definir sustitución de `xlsx` si sigue sin fix soportado.
-- 🟡 **RLS/performance:** reducir grants, corregir init plans, políticas
-  permisivas múltiples, FKs sin índice e índices duplicados.
-- 🟡 **GitHub:** verificar branch protection con token administrativo; el PAT
-  usado por la auditoría recibió `403` para esa lectura.
-- Referencia: `docs/AUDIT_POST_EVENT_CANACO_2026-08-23.md`.
-
 ## Snapshot operativo 2026-08-13 — housekeeping
 
 ## Auditoría de entregas y handoff 2026-08-15
