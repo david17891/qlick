@@ -1,5 +1,21 @@
 # Auditoría post-evento CANACO — 2026-08-23
 
+## Addendum de hardening — 2026-08-24 (migración aplicada; código pendiente de despliegue)
+
+La revisión posterior encontró cuatro huecos que no cubría el despliegue
+anterior: `partial` todavía podía pasar por algunas rutas de entrada, el
+botón de cobro rápido podía calcular con precio individual, los walk-ins no
+pagados podían crearse en eventos con costo y los errores de lectura de
+promoción/grupo podían degradar silenciosamente al cálculo individual.
+
+La rama `codex/checkin-integrity-followup` los corrige con una migración
+aditiva y una RPC de siete argumentos que conserva la función anterior durante
+la transición. La migración se aplicó por Management API con estado `201` y se
+verificaron los dos índices de idempotencia y las firmas RPC; el código queda
+pendiente de integración y despliegue. La migración no modificó pagos
+existentes y no debe confundirse con una purga de historial o rotación de
+secretos.
+
 ## Resumen ejecutivo
 
 La operación del evento expuso un defecto de modelo, no un simple problema de

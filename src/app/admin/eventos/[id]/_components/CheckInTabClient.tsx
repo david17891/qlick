@@ -31,6 +31,7 @@ interface ConfirmationOption {
     scope: string;
     scopeLabel: string | null;
     memberCount: number;
+    memberShareMxn: number | null;
   } | null;
 }
 
@@ -320,9 +321,17 @@ export function CheckInTabClient({
                   {selectedPayment.scopeLabel}
                   {selectedPayment.memberCount > 1
                     ? ` · ${selectedPayment.memberCount} personas`
-                    : ""}
+                  : ""}
                 </p>
               )}
+              {selectedPayment?.memberShareMxn !== null &&
+                selectedPayment?.memberShareMxn !== undefined && (
+                  <p className="rounded bg-slate-50 px-2 py-1 text-[11px] text-ink-muted">
+                    Aportación acordada de esta persona: $
+                    {selectedPayment.memberShareMxn.toLocaleString("es-MX")} MXN.
+                    El saldo mostrado arriba es compartido.
+                  </p>
+                )}
 
               <div className="grid gap-2 sm:grid-cols-3">
                 {[

@@ -7,10 +7,10 @@
  * `requires_action: 'collect_payment_door'`. El staff cobra en
  * puerta (efectivo, transferencia, etc.) y llama a este endpoint
  * para:
- *   1. Marcar el `payment_status` de la confirmation como 'paid_manual'.
- *   2. Crear una fila en `event_payments` con el method='cash' (u
- *      otro) y amount_mxn del evento.
- *   3. Hacer el check-in del attendee (mismo path que el endpoint
+ *   1. Resolver el saldo real de la confirmación, promoción o grupo.
+ *   2. Registrar un pago manual atómico e idempotente por alcance.
+ *   3. Hacer el check-in del attendee solo cuando el saldo queda liquidado.
+ *      (mismo path que el endpoint
  *      publico, pero saltando la validacion de pago).
  *
  * Auth (FIX 2026-07-16 sprint cobro-en-puerta):
@@ -26,8 +26,8 @@
  * Loggeado en `admin_audit_log` con `actor_email` del admin si
  * está logueado, o "staff:qr:<token_prefix>" si viene del scanner.
  *
- * Idempotencia: si la confirmation ya esta como `paid_manual`, NO
- * crea otro payment row (busca el existente).
+ * Idempotencia: el mismo intento no crea otro payment row; la clave se
+ * resuelve dentro del alcance financiero compartido.
  *
  * Metodos aceptados: 'cash' (default), 'card_manual', 'transfer',
  * 'other'. NO aceptamos 'stripe' aca (ese lo hace el webhook).
@@ -40,7 +40,9 @@ import { requireAdmin } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { logAdminAction } from "@/lib/crm/audit-server";
 import { errorLog, infoLog } from "@/lib/log";
-import { setEventConfirmationPaymentState } from "@/lib/events/event-registration-state";
+import { getEventPaymentSummary } from "@/lib/payments/event-payment-summary";
+import { registerEventCheckInPayment } from "@/lib/payments/event-checkin-payment";
+import { resolveConfirmationIdForCheckIn } from "@/lib/events/check-in-match";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -57,7 +59,7 @@ interface MarkPaidRequest {
   qr_token?: string;
   /** Metodo de pago. Default: 'cash'. */
   payment_method?: "cash" | "card_manual" | "transfer" | "other";
-  /** Monto cobrado en MXN. Default: el del evento. */
+  /** Monto cobrado en MXN. Default: el saldo real del alcance. */
   amount_mxn?: number;
   /** Notas del staff (opcional). */
   notes?: string;
@@ -67,6 +69,14 @@ interface MarkPaidRequest {
    * NO hay sesión admin. Si tampoco, queda "staff:qr:<token_prefix>".
    */
   staff_email?: string;
+}
+
+interface QrAuthorizationRow {
+  id: string;
+  event_id: string;
+  confirmation_id: string | null;
+  attendee_phone_normalized?: string | null;
+  expires_at: string | null;
 }
 
 const VALID_METHODS = new Set([
@@ -135,10 +145,11 @@ export async function POST(req: NextRequest) {
 
   // 3. Si auth=qr_token, validar el token contra event_qr_tokens.
   let validatedQrEventId: string | null = null;
+  let validatedQrConfirmationId: string | null = null;
   if (authSource === "qr_token") {
     const { data: qrRow, error: qrErr } = await supabase
       .from("event_qr_tokens")
-      .select("id, event_id, expires_at")
+      .select("id, event_id, confirmation_id, attendee_phone_normalized, expires_at")
       .eq("token", qrTokenForLookup)
       .maybeSingle();
     if (qrErr) {
@@ -161,7 +172,13 @@ export async function POST(req: NextRequest) {
         { status: 403 },
       );
     }
-    validatedQrEventId = (qrRow as { event_id: string }).event_id;
+    const validatedQr = qrRow as unknown as QrAuthorizationRow;
+    validatedQrEventId = validatedQr.event_id;
+    validatedQrConfirmationId = validatedQr.confirmation_id ?? await resolveConfirmationIdForCheckIn(
+      supabase,
+      validatedQr.event_id,
+      validatedQr.attendee_phone_normalized ?? null,
+    ).catch(() => null);
   }
 
   try {
@@ -210,137 +227,87 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Determinar el monto. Default: el del evento.
-    let amountMXN = body.amount_mxn;
-    if (typeof amountMXN !== "number" || amountMXN <= 0) {
-      // Buscar el precio del evento (regex en description porque la DB
-      // no expone price_mxn en ActiveEventContext todavia).
-      const { data: evtRow } = await supabase
-        .from("events")
-        .select("description, price_mxn")
-        .eq("id", (confRow as unknown as { event_id: string }).event_id)
-        .maybeSingle();
-      const evt = evtRow as unknown as {
-        description?: string | null;
-        price_mxn?: number | string | null;
-      } | null;
-      if (typeof evt?.price_mxn === "number" && evt.price_mxn > 0) {
-        amountMXN = evt.price_mxn;
-      } else if (typeof evt?.price_mxn === "string") {
-        amountMXN = parseFloat(evt.price_mxn);
-      } else if (evt?.description) {
-        const priceMatch = evt.description.match(
-          /\$\s?(\d{1,3}(?:[,.]?\d{3})*)/,
-        );
-        if (priceMatch) {
-          amountMXN = parseFloat(priceMatch[1].replace(/,/g, ""));
-        }
-      }
-      if (typeof amountMXN !== "number" || amountMXN <= 0) {
-        return NextResponse.json(
-          {
-            error:
-              "No se pudo determinar el monto. Pasa `amount_mxn` explícito en el body.",
-          },
-          { status: 400 },
-        );
-      }
+    if (
+      authSource === "qr_token" &&
+      validatedQrConfirmationId !== body.confirmation_id
+    ) {
+      return NextResponse.json(
+        { error: "El QR no autoriza cobrar esta confirmación." },
+        { status: 403 },
+      );
     }
 
-    // 5. UPDATE payment_status='paid_manual' (idempotente).
-    const prevStatus = (confRow as { payment_status?: string | null })
-      .payment_status;
-    if (prevStatus !== "paid_manual" && prevStatus !== "paid") {
-      const stateResult = await setEventConfirmationPaymentState(supabase, {
-        confirmationId: body.confirmation_id,
-        paymentStatus: "paid_manual",
-      });
-      if (!stateResult.ok) {
-        return NextResponse.json(
-          { error: `Error actualizando payment_status: ${stateResult.error}` },
-          { status: 500 },
-        );
-      }
+    // 4. Resolve the real ledger balance, then register the payment through
+    // the same atomic RPC used by the admin Check-in panel.
+    const summary = await getEventPaymentSummary(
+      supabase,
+      (confRow as unknown as { event_id: string }).event_id,
+      body.confirmation_id,
+    );
+    if (!summary) {
+      return NextResponse.json(
+        { error: "No se pudo resolver el ledger de esta confirmación." },
+        { status: 409 },
+      );
+    }
+    if (summary.status === "ambiguous" || summary.scope === "ambiguous") {
+      return NextResponse.json(
+        { error: "El registro tiene más de un saldo compartido y requiere conciliación." },
+        { status: 409 },
+      );
+    }
+    if (summary.status === "revoked" || summary.status === "not_required") {
+      return NextResponse.json(
+        { error: "La confirmación no admite un cobro en su estado actual." },
+        { status: 409 },
+      );
+    }
+    const amountMXN =
+      typeof body.amount_mxn === "number" && Number.isFinite(body.amount_mxn)
+        ? body.amount_mxn
+        : summary.balanceDueMxn;
+    if (amountMXN <= 0 || amountMXN > summary.balanceDueMxn) {
+      return NextResponse.json(
+        { error: `El monto debe estar entre 0 y el saldo pendiente de ${summary.balanceDueMxn} MXN.` },
+        { status: 400 },
+      );
     }
 
-    // 6. Crear/recuperar event_payments (idempotente via UNIQUE
-    // constraint `event_payments_manual_idempotency(confirmation_id,
-    // method, idempotency_key) WHERE idempotency_key IS NOT NULL` —
-    // migration 20260715120000).
-    //
-    // FIX 2026-07-16 (auditoria scanner cobro-en-puerta, "doble click
-    // del staff crea 2 payments"): antes el codigo buscaba un existing
-    // payment con `in("method", ["cash", ...])` y reusaba el primero
-    // que encontrara — pero si los 2 clicks eran concurrentes
-    // (race condition de <100ms entre SELECT y INSERT), ambos
-    // pasaban el check y creaban 2 rows. Ahora usamos un
-    // `idempotency_key` deterministico (manual:{confirmation_id}:
-    // {method}) y dejamos que la UNIQUE constraint de Postgres
-    // haga la deduplicacion atomica. Si el INSERT revienta con 23505
-    // (UNIQUE violation), el otro proceso gano la carrera y nosotros
-    // hacemos un SELECT para obtener su id.
-    const idempotencyKey = `manual:${body.confirmation_id}:${paymentMethod}`;
-    let paymentId: string;
-    const { data: existingPayByKey } = await supabase
-      .from("event_payments" as never)
-      .select("id")
-      .eq("confirmation_id" as never, body.confirmation_id as never)
-      .eq("idempotency_key" as never, idempotencyKey as never)
-      .maybeSingle();
-    if (existingPayByKey) {
-      paymentId = (existingPayByKey as { id: string }).id;
-    } else {
-      const { data: newPay, error: payInsErr } = await supabase
-        .from("event_payments" as never)
-        .insert({
-          confirmation_id: body.confirmation_id,
-          method: paymentMethod,
-          status: "approved",
-          amount_mxn: amountMXN,
-          currency: "MXN",
-          notes: body.notes ?? null,
-          idempotency_key: idempotencyKey,
-        } as never)
-        .select("id")
-        .maybeSingle();
-      if (payInsErr?.code === "23505") {
-        // UNIQUE violation: otro proceso (doble click concurrente)
-        // inserto entre nuestro SELECT y nuestro INSERT. Buscamos su row.
-        const { data: raceWinner } = await supabase
-          .from("event_payments" as never)
-          .select("id")
-          .eq("confirmation_id" as never, body.confirmation_id as never)
-          .eq("idempotency_key" as never, idempotencyKey as never)
-          .maybeSingle();
-        if (raceWinner) {
-          paymentId = (raceWinner as { id: string }).id;
-          infoLog(
-            "[staff/mark-paid] race condition gano el otro INSERT, reusando",
-            {
-              confirmationId: body.confirmation_id,
-              paymentId,
-            },
-          );
-        } else {
-          return NextResponse.json(
-            {
-              error: `23505 UNIQUE violation pero SELECT no encontro row: ${payInsErr.message}`,
-            },
-            { status: 500 },
-          );
-        }
-      } else if (payInsErr || !newPay) {
-        return NextResponse.json(
-          {
-            error: `Error creando payment: ${
-              payInsErr?.message ?? "no se obtuvo id"
-            }`,
-          },
-          { status: 500 },
-        );
-      } else {
-        paymentId = (newPay as { id: string }).id;
-      }
+    const idempotencyKey = `staff:${body.confirmation_id}:${paymentMethod}`;
+    const paymentResult = await registerEventCheckInPayment({
+      supabase,
+      eventId: (confRow as unknown as { event_id: string }).event_id,
+      confirmationId: body.confirmation_id,
+      amountMxn: amountMXN,
+      method: paymentMethod,
+      actorEmail,
+      idempotencyKey,
+      notes: body.notes ?? "Cobro registrado desde scanner de staff",
+    });
+    if (!paymentResult.ok) {
+      return NextResponse.json(
+        { error: paymentResult.error ?? "No se pudo registrar el pago de forma atómica." },
+        { status: 409 },
+      );
+    }
+    const paymentId = paymentResult.paymentId;
+    const paymentStatus = paymentResult.status;
+    const prevStatus = (confRow as { payment_status?: string | null }).payment_status;
+
+    // A partial payment is valid ledger history, but it does not grant access
+    // or create attendance. The staff must collect the remaining balance.
+    if (paymentStatus !== "paid") {
+      return NextResponse.json({
+        ok: true,
+        duplicate: paymentResult.duplicate,
+        confirmation_id: body.confirmation_id,
+        payment_id: paymentId,
+        payment_status: paymentStatus,
+        amount_mxn: amountMXN,
+        balance_due_mxn: paymentResult.balanceDueMxn,
+        checked_in_at: null,
+        note: "Pago parcial registrado; no se realizó el check-in porque queda saldo pendiente.",
+      }, { status: 200 });
     }
 
     // 6.5 FIX 2026-07-16 (auditoria scanner cobro-en-puerta): ademas del

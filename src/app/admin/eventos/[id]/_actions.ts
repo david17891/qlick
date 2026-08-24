@@ -418,6 +418,18 @@ export async function manualCheckInAction(
   const supabase = createSupabaseAdminClient();
   const nowIso = new Date().toISOString();
 
+  const { data: eventForManualCheckIn } = await supabase
+    .from("events")
+    .select("price_mxn")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (Number((eventForManualCheckIn as { price_mxn?: number | string | null } | null)?.price_mxn ?? 0) > 0) {
+    return {
+      ok: false,
+      note: "Para eventos de pago usa Check-in rápido: permite cobrar el saldo, registrar una cortesía o usar un pago liquidado.",
+    };
+  }
+
   // Caso 1: el admin ya eligió el attendeeId del dropdown.
   if (typeof attendeeId === "string" && attendeeId) {
     const { error } = await supabase
@@ -689,9 +701,8 @@ export async function quickManualCheckInAction(
 
   if (isPaidEvent && paymentMode === "existing") {
     const canEnter =
-      paymentSummary?.status === "paid" ||
-      paymentSummary?.status === "partial" ||
-      paymentSummary?.status === "not_required";
+        paymentSummary?.status === "paid" ||
+        paymentSummary?.status === "not_required";
     if (!confirmation || !canEnter) {
       return {
         ok: false,
@@ -789,9 +800,28 @@ export async function quickManualCheckInAction(
     }
 
     registeredPaymentAmount = requestedPaymentAmount;
-    paymentSummary = await getEventPaymentSummary(supabase, eventId, confirmation.id);
-    paymentStatus = paymentSummary?.status ?? paymentResult.status;
-    paymentScope = paymentSummary?.scope ?? paymentResult.scope;
+    // The RPC response is the authoritative result of the committed payment.
+    // A post-write read may fail transiently; never turn a successful ledger
+    // mutation into an unhandled action error or reinterpret it as unpaid.
+    paymentStatus = paymentResult.status;
+    paymentScope = paymentResult.scope;
+    try {
+      paymentSummary = await getEventPaymentSummary(supabase, eventId, confirmation.id);
+    } catch {
+      paymentSummary = null;
+    }
+
+    // A partial payment is recorded, but it does not create attendance or
+    // access. The remaining balance must be collected before entry.
+    if (paymentStatus !== "paid") {
+      revalidatePath(`/admin/eventos/${eventId}`);
+      return {
+        ok: true,
+        confirmationId: confirmation.id,
+        paymentStatus,
+        note: `Pago parcial de ${requestedPaymentAmount.toLocaleString("es-MX")} MXN registrado. Saldo pendiente: ${(paymentSummary?.balanceDueMxn ?? paymentResult.balanceDueMxn).toLocaleString("es-MX")} MXN. No se registró el check-in.`,
+      };
+    }
 
     // Mantiene el comportamiento previo de entrega de pase sin hacer que un
     // fallo de correo revierta el pago financiero ya confirmado.
