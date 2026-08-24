@@ -1,7 +1,7 @@
 # Temporary containment for files whose historical lines contain credentials.
 # Keep through the sanitization PR, then remove in a follow-up commit.
-docs/OPEN_ITEMS.md -diff
-scripts/append-v0.10-log.mjs -diff
-scripts/test-fallback-402.mjs -diff
-scripts/test-webhook-both-whsec.mjs -diff
-tests/deepseek-switch.test.mjs -diff
+docs/OPEN_ITEMS.md binary
+scripts/append-v0.10-log.mjs binary
+scripts/test-fallback-402.mjs binary
+scripts/test-webhook-both-whsec.mjs binary
+tests/deepseek-switch.test.mjs binary
